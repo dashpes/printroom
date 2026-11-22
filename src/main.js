@@ -1,4 +1,5 @@
 import { blockEdit, continueListEdit, lineStyles, linesEdit, wrapEdit } from "./format.js";
+import { mapPosition, scrollPoints } from "./scrollmap.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -34,8 +35,11 @@ async function open(path) {
     // a different program changed the file, and no edit waits for a save.
     if (saveTimer !== null || current.markdown === editor.value) return;
   }
-  if (isEditing()) loadEditor();
   showDocument(current.html, sameFile);
+  if (isEditing()) {
+    loadEditor();
+    showPreview();
+  }
 }
 
 // A reload of the same file keeps the position. A different file starts at the top.
@@ -43,6 +47,7 @@ function showDocument(html, keepPosition) {
   const scrollTop = main.scrollTop;
   doc.innerHTML = html;
   main.scrollTop = keepPosition ? scrollTop : 0;
+  scrollMap = null;
   showOutline();
 }
 
@@ -322,6 +327,7 @@ function isEditing() {
 function loadEditor() {
   editor.value = current.markdown;
   editorPath = current.path;
+  editorLinesChanged();
 }
 
 async function setMode(mode) {
@@ -333,8 +339,16 @@ async function setMode(mode) {
   }
   if (mode === "edit") {
     loadEditor();
+    showPreview();
     editor.focus();
   }
+}
+
+// Show the result of the text in the editor. This HTML has the source
+// lines that the scroll map uses; the HTML of the view mode does not.
+async function showPreview() {
+  showDocument(await invoke("render_markdown", { markdown: editor.value }), true);
+  scrollTogether(editor, main);
 }
 
 async function saveNow() {
@@ -350,10 +364,7 @@ async function saveNow() {
 
 editor.addEventListener("input", () => {
   clearTimeout(previewTimer);
-  previewTimer = setTimeout(async () => {
-    showDocument(await invoke("render_markdown", { markdown: editor.value }), true);
-    scrollTogether(editor, main);
-  }, 150);
+  previewTimer = setTimeout(showPreview, 150);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 500);
 });
@@ -447,10 +458,84 @@ editor.addEventListener("keydown", (event) => {
   }
 });
 
-// The editor and the preview scroll together. Each pane goes to the same
-// fraction of its height as the other pane. The two heights are different,
-// so a line and its result are near each other, but not always level.
+// The editor and the preview scroll together, line for line. The map
+// between the two is a list of points (see scrollmap.js). Each point is a
+// source line: its position in the editor, and the position of its element
+// in the preview.
+let scrollMap = null; // Made when a pane scrolls. Set to null when a size or the text changes.
 let scrollFollower = null; // The pane that this code moved, so that its scroll event does not move the first pane back.
+
+// A copy of the editor text that the page can measure. A textarea cannot
+// tell where a line is when long lines wrap. The copy has one element for
+// each source line, with the same font and width, so each element is where
+// the line is in the editor.
+const editorMirror = document.createElement("div");
+editorMirror.id = "editor-mirror";
+editorMirror.setAttribute("aria-hidden", "true");
+document.querySelector("#workspace").append(editorMirror);
+
+const lineNumbers = document.createElement("div");
+lineNumbers.id = "line-numbers";
+lineNumbers.setAttribute("aria-hidden", "true");
+lineNumbers.append(document.createElement("div"));
+document.querySelector("#workspace").append(lineNumbers);
+
+// The position and the height of each source line in the editor.
+let editorLines = null; // Measured when necessary. Set to null when the width or the text changes.
+
+function measureEditorLines() {
+  if (editorLines) return editorLines;
+  editorMirror.style.width = editor.clientWidth + "px";
+  editorMirror.replaceChildren(
+    ...editor.value.split("\n").map((line) => {
+      const element = document.createElement("div");
+      // An element with no text has no height.
+      element.textContent = line || " ";
+      return element;
+    }),
+  );
+  // offsetTop and offsetHeight are whole numbers. The line height is not, and
+  // the error of each line adds up in the line numbers. The rectangles are exact.
+  const mirrorTop = editorMirror.getBoundingClientRect().top;
+  editorLines = [...editorMirror.children].map((element) => {
+    const bounds = element.getBoundingClientRect();
+    return { top: bounds.top - mirrorTop, height: bounds.height };
+  });
+  return editorLines;
+}
+
+// Each number has the height of its line, so that the number of the next
+// line is level with that line when a long line wraps.
+function showLineNumbers() {
+  if (!isEditing()) return;
+  const numbers = measureEditorLines().map((line, index) => {
+    const number = document.createElement("div");
+    number.textContent = index + 1;
+    number.style.height = line.height + "px";
+    return number;
+  });
+  lineNumbers.firstChild.replaceChildren(...numbers);
+  moveLineNumbers();
+}
+
+function moveLineNumbers() {
+  lineNumbers.firstChild.style.transform = `translateY(${-editor.scrollTop}px)`;
+}
+
+function makeScrollMap() {
+  const lines = measureEditorLines();
+  const previewTop = main.getBoundingClientRect().top - main.scrollTop;
+  const points = [];
+  for (const element of doc.querySelectorAll("[data-sourcepos]")) {
+    // Footnotes are at the end of the preview, not where they are in the source.
+    if (element.closest(".footnotes")) continue;
+    const line = parseInt(element.dataset.sourcepos, 10);
+    if (!lines[line - 1]) continue;
+    points.push([lines[line - 1].top, element.getBoundingClientRect().top - previewTop]);
+  }
+  const ends = [editor.scrollHeight - editor.clientHeight, main.scrollHeight - main.clientHeight];
+  return scrollPoints(points, ends);
+}
 
 function scrollTogether(leader, follower) {
   if (!isEditing()) return;
@@ -458,17 +543,35 @@ function scrollTogether(leader, follower) {
     scrollFollower = null;
     return;
   }
-  const leaderRange = leader.scrollHeight - leader.clientHeight;
-  const followerRange = follower.scrollHeight - follower.clientHeight;
-  if (leaderRange <= 0) return;
-  const target = Math.round((leader.scrollTop / leaderRange) * followerRange);
+  scrollMap ??= makeScrollMap();
+  const from = leader === editor ? 0 : 1;
+  const target = Math.round(mapPosition(scrollMap, leader.scrollTop, from, 1 - from));
   if (target === Math.round(follower.scrollTop)) return;
   scrollFollower = follower;
   follower.scrollTop = target;
 }
 
-editor.addEventListener("scroll", () => scrollTogether(editor, main), { passive: true });
+editor.addEventListener(
+  "scroll",
+  () => {
+    moveLineNumbers();
+    scrollTogether(editor, main);
+  },
+  { passive: true },
+);
 main.addEventListener("scroll", () => scrollTogether(main, editor), { passive: true });
+
+// A new width or new text moves the lines of the editor. The measurements
+// and the map are not correct after it.
+function editorLinesChanged() {
+  editorLines = null;
+  scrollMap = null;
+  showLineNumbers();
+}
+
+new ResizeObserver(editorLinesChanged).observe(editor);
+new ResizeObserver(() => (scrollMap = null)).observe(doc);
+editor.addEventListener("input", editorLinesChanged);
 
 // The splitter sets the share of the width that the editor gets.
 const splitter = document.querySelector("#splitter");

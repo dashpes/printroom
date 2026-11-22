@@ -395,6 +395,8 @@ body[data-mode="edit"] #format-bar {
   flex: 1;
   min-height: 0;
   display: flex;
+  position: relative;
+  overflow: hidden;
 }
 
 body[data-mode="edit"] #editor {
@@ -402,7 +404,7 @@ body[data-mode="edit"] #editor {
   /* main.js sets --editor-share when the user moves the splitter. */
   flex: 0 0 var(--editor-share, 50%);
   min-width: 0;
-  padding: 20px 24px 80px;
+  padding: 20px 24px 80px 56px;
   border: 0;
   outline: none;
   resize: none;
@@ -413,6 +415,46 @@ body[data-mode="edit"] #editor {
   user-select: text;
   cursor: text;
   tab-size: 2;
+}
+
+/* The measured copy of the editor text. It has the font, the padding, and
+   the line wrap of the editor, and nobody sees it. main.js sets its width. */
+#editor-mirror {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  padding: 20px 24px 80px 56px;
+  font: 13px/1.65 ui-monospace, "SF Mono", Menlo, monospace;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+/* The line numbers are above the left padding of the editor. main.js gives
+   each number the height of its line, and moves the list with the editor. */
+#line-numbers {
+  display: none;
+}
+
+body[data-mode="edit"] #line-numbers {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44px;
+  overflow: hidden;
+  pointer-events: none;
+  padding-top: 20px;
+  text-align: right;
+  color: var(--secondary);
+  opacity: 0.7;
+  font: 11px ui-monospace, "SF Mono", Menlo, monospace;
+  /* The line height of the editor, so that a number is level with its text. */
+  line-height: calc(13px * 1.65);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The splitter is a line between the editor and the preview. The area that
@@ -845,7 +887,7 @@ body[data-state="error"] #error { display: block; }
 
 @media print {
   body { display: block; height: auto; overflow: visible; }
-  #sidebar, #toolbar, #toggle-sidebar, #notice, #format-bar, #editor, #splitter, .popover { display: none !important; }
+  #sidebar, #toolbar, #toggle-sidebar, #notice, #format-bar, #editor, #editor-mirror, #line-numbers, #splitter, .popover { display: none !important; }
   #workspace { display: block; }
   #content { display: block; height: auto; }
   #main { overflow: visible; }

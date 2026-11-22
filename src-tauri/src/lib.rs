@@ -76,7 +76,7 @@ fn open_document(
 /// Convert the text of the editor to HTML, for the preview.
 #[tauri::command]
 fn render_markdown(markdown: String) -> String {
-    render::render(&markdown)
+    render::render_with_source_lines(&markdown)
 }
 
 /// Write the text of the editor to a Markdown file.

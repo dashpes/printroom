@@ -22,7 +22,7 @@ The format bar writes the Markdown markers. Select text, then click a control. W
 
 The Return key in a list starts the next item. The Return key on an item with no text ends the list.
 
-The source and the result scroll together. Drag the line between them to change the widths.
+The source has line numbers. The source and the result scroll together, line for line. Drag the line between them to change the widths.
 
 The app saves each change to the file. Undo is Command-Z.
 
