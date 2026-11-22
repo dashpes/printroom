@@ -387,6 +387,17 @@ STYLES = [
       <w:spacing w:before="0" w:after="0" w:line="{AFTER}" w:lineRule="exact"/>
     </w:pPr>
   </w:style>""",
+    # A horizontal rule: an empty paragraph with a line under it.
+    f"""
+  <w:style w:type="paragraph" w:customStyle="1" w:styleId="HorizontalRule">
+    <w:name w:val="Horizontal Rule"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="BodyText"/>
+    <w:pPr>
+      <w:pBdr>{border("bottom", RULE, 4, 1)}</w:pBdr>
+      <w:spacing w:before="260" w:after="530" w:line="120" w:lineRule="exact"/>
+    </w:pPr>
+  </w:style>""",
 ] + [alert(name, color, tint) for name, (color, tint) in ALERTS.items()]
 
 

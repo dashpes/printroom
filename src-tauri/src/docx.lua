@@ -53,6 +53,9 @@ local NAMED = {
   brown = "A52A2A",
 }
 
+-- The fill of ==highlight==: --mark in src/styles.css.
+local MARK = "FFE58A"
+
 -- The theme color of each alert type, as in src/styles.css.
 local ALERT = {
   note = "blue",
@@ -98,6 +101,18 @@ local function color_style(attr)
   return style
 end
 
+-- Return the run style of a span, or nil if the span has no style.
+-- A ==highlight== span has the fill of --mark. The docx writer of pandoc
+-- uses the yellow of the Word highlighter, which is much brighter.
+local function span_style(attr)
+  local style = color_style(attr)
+  if attr.classes:includes("mark") then
+    style = style or {}
+    style.fill = MARK
+  end
+  return style
+end
+
 local function with(style, changes)
   local copy = {}
   for key, value in pairs(style) do
@@ -131,9 +146,6 @@ local function run(text, style)
   end
   if style.color then
     table.insert(properties, '<w:color w:val="' .. style.color .. '"/>')
-  end
-  if style.highlight then
-    table.insert(properties, '<w:highlight w:val="yellow"/>')
   end
   if style.fill then
     table.insert(properties, '<w:shd w:val="clear" w:color="auto" w:fill="' .. style.fill .. '"/>')
@@ -172,11 +184,7 @@ local function styled(inlines, style)
       result:extend(styled(inline.content, style))
       result:insert(run(close, style))
     elseif kind == "Span" then
-      local inner = with(style, color_style(inline.attr) or {})
-      if inline.classes:includes("mark") then
-        inner.highlight = true
-      end
-      result:extend(styled(inline.content, inner))
+      result:extend(styled(inline.content, with(style, span_style(inline.attr) or {})))
     else
       result:insert(inline)
     end
@@ -188,7 +196,7 @@ end
 -- span then gets the color of the outer span too.
 
 function Span(span)
-  local style = color_style(span.attr)
+  local style = span_style(span.attr)
   if style then
     return styled(span.content, style), false
   end
@@ -301,6 +309,12 @@ function BulletList(list)
   return blocks
 end
 
+-- A horizontal rule becomes an empty paragraph with the style
+-- "Horizontal Rule", which has a thin gray line.
+function HorizontalRule()
+  return with_style("Horizontal Rule", { pandoc.Para({ pandoc.Str("") }) })
+end
+
 return {
   {
     traverse = "topdown",
@@ -310,5 +324,6 @@ return {
     Table = Table,
     BlockQuote = BlockQuote,
     BulletList = BulletList,
+    HorizontalRule = HorizontalRule,
   },
 }

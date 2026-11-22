@@ -253,10 +253,11 @@ mod tests {
         assert!(
             xml.contains(r#"<w:color w:val="8944AB"/></w:rPr><w:t xml:space="preserve">colored<"#)
         );
-        assert!(
-            xml.contains(r#"<w:highlight w:val="yellow" />"#),
-            "==highlight=="
-        );
+        // ==highlight== has the fill of --mark, not the Word highlighter.
+        assert!(xml.contains(
+            r#"<w:shd w:val="clear" w:color="auto" w:fill="FFE58A"/></w:rPr><w:t xml:space="preserve">highlight<"#
+        ));
+        assert!(!xml.contains("<w:highlight"));
         assert!(xml.contains(r#"<w:tblStyle w:val="Table" />"#));
         assert!(xml.contains("w:footnoteReference"));
     }
@@ -307,6 +308,18 @@ mod tests {
         };
         assert!(xml.contains("w:numPr"), "{xml}");
         assert!(!xml.contains("TaskItem"), "{xml}");
+    }
+
+    #[test]
+    fn horizontal_rule_is_a_styled_paragraph() {
+        let Some(xml) = document_xml("rule", "Above\n\n---\n\nBelow\n") else {
+            return;
+        };
+        assert!(
+            xml.contains(r#"<w:pStyle w:val="HorizontalRule" />"#),
+            "{xml}"
+        );
+        assert!(!xml.contains("o:hr"), "{xml}");
     }
 
     #[test]
