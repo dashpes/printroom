@@ -1,207 +1,515 @@
-/* Theme colors. The dark values are in two places: the system setting and
-   the Theme button. CSS cannot share one block between the two selectors. */
+/* Colors. main.js sets data-theme to "light" or "dark".
+   The dark block is for the screen only, so that a print is always light. */
 :root {
+  color-scheme: light;
   --font-size: 17px;
+  --toolbar-height: 52px;
+  --sidebar-width: 240px;
+
   --page: #ffffff;
-  --panel: #f5f4f1;
-  --text: #24292f;
-  --muted: #6b7280;
-  --rule: #e2e0db;
-  --link: #0b63c5;
-  --code-bg: #f1efea;
+  --sidebar: #f3f3f5;
+  --text: #1d1d1f;
+  --secondary: #6e6e73;
+  --separator: rgb(0 0 0 / 0.1);
+  --fill: rgb(0 0 0 / 0.06);
+  --fill-strong: rgb(0 0 0 / 0.1);
+  --raised: #ffffff;
+  --accent: #007aff;
+  --link: #0066cc;
   --mark: #ffe58a;
 
-  --red: #c62828;
-  --orange: #c2570c;
-  --yellow: #94700a;
-  --green: #1f7a3a;
-  --blue: #1a5fb4;
-  --purple: #7b3fb5;
-  --gray: #6b7280;
-  --tint: 14%;
+  /* Document colors for [text]{.red}. Each color has 4.5:1 contrast on the page. */
+  --red: #d70015;
+  --orange: #c93400;
+  --yellow: #946200;
+  --green: #1d7a34;
+  --blue: #0060d0;
+  --purple: #8944ab;
+  --gray: #6e6e73;
+  --tint: 12%;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --page: #1b1d21;
-    --panel: #15171a;
-    --text: #d9dce1;
-    --muted: #8b93a1;
-    --rule: #33373e;
-    --link: #6cb0ff;
-    --code-bg: #262a30;
-    --mark: #7a6412;
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #1e1e1f;
+    --sidebar: #29292b;
+    --text: #f5f5f7;
+    --secondary: #a1a1a6;
+    --separator: rgb(255 255 255 / 0.12);
+    --fill: rgb(255 255 255 / 0.08);
+    --fill-strong: rgb(255 255 255 / 0.14);
+    --raised: #636366;
+    --accent: #0a84ff;
+    --link: #4aa3ff;
+    --mark: #6f5a0e;
 
-    --red: #ff7b72;
-    --orange: #f0a35e;
-    --yellow: #e3c355;
-    --green: #6dd38c;
-    --blue: #79b8ff;
-    --purple: #c79bf2;
-    --gray: #9aa3b0;
-    --tint: 22%;
+    --red: #ff6961;
+    --orange: #ffa340;
+    --yellow: #ffd60a;
+    --green: #30d158;
+    --blue: #5eb0ff;
+    --purple: #d08bf5;
+    --gray: #a1a1a6;
+    --tint: 20%;
   }
 }
 
-:root[data-theme="dark"] {
-  --page: #1b1d21;
-  --panel: #15171a;
-  --text: #d9dce1;
-  --muted: #8b93a1;
-  --rule: #33373e;
-  --link: #6cb0ff;
-  --code-bg: #262a30;
-  --mark: #7a6412;
-
-  --red: #ff7b72;
-  --orange: #f0a35e;
-  --yellow: #e3c355;
-  --green: #6dd38c;
-  --blue: #79b8ff;
-  --purple: #c79bf2;
-  --gray: #9aa3b0;
-  --tint: 22%;
+/* The system accent color, where the webview knows it. */
+@supports (color: AccentColor) {
+  :root {
+    --accent: AccentColor;
+  }
 }
 
 * {
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   height: 100vh;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: 250px 1fr;
+  grid-template-columns: var(--sidebar-width) 1fr;
   background: var(--page);
   color: var(--text);
-  font-family: -apple-system, "Segoe UI", sans-serif;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+  transition: grid-template-columns 0.2s ease;
+}
+
+body.sidebar-hidden {
+  grid-template-columns: 0 1fr;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
 }
 
 /* Sidebar */
 
 #sidebar {
-  background: var(--panel);
-  border-right: 1px solid var(--rule);
-  padding: 12px;
-  overflow-y: auto;
-  font-size: 13px;
-}
-
-#toolbar {
+  min-width: 0;
+  overflow: hidden;
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  background: var(--sidebar);
+  border-right: 1px solid var(--separator);
 }
 
-#toolbar button {
-  flex: 1;
-  padding: 4px 0;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: var(--page);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
+/* Each child keeps the full width while the sidebar closes. The text does not wrap. */
+#sidebar > * {
+  width: calc(var(--sidebar-width) - 1px);
+  flex-shrink: 0;
 }
 
-.sidebar-title {
-  margin: 20px 0 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
+#sidebar-top {
+  height: var(--toolbar-height);
 }
 
-#sidebar nav a {
+#sidebar > .segmented {
+  width: calc(var(--sidebar-width) - 25px);
+  margin: 0 12px 10px;
+}
+
+#sidebar nav {
+  flex: 1 1 0;
+  overflow-y: auto;
+  padding: 0 10px 12px;
+}
+
+#sidebar nav a,
+#sidebar nav button {
   display: block;
-  padding: 3px 8px;
-  border-radius: 5px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
   color: var(--text);
+  text-align: left;
   text-decoration: none;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-#sidebar nav a:hover {
-  background: var(--rule);
+#sidebar nav a:hover,
+#sidebar nav button:hover {
+  background: var(--fill);
 }
 
-#sidebar nav a.current {
-  color: var(--link);
+#sidebar nav p {
+  margin: 8px;
+  color: var(--secondary);
+}
+
+/* Contents: the current section has the accent color. */
+#outline a[aria-current] {
+  color: var(--accent);
   font-weight: 600;
 }
 
-#outline .level-2 { padding-left: 20px; }
-#outline .level-3 { padding-left: 32px; }
-#outline .level-4 { padding-left: 44px; }
+#outline .level-1 { font-weight: 600; }
+#outline .level-3 { padding-left: 20px; }
+#outline .level-4 { padding-left: 32px; color: var(--secondary); }
+
+/* Files: the open file has the selection fill of a macOS source list. */
+#files button[aria-current] {
+  background: var(--fill-strong);
+  font-weight: 500;
+}
+
+/* Toolbar */
+
+#content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+#toolbar {
+  flex: none;
+  height: var(--toolbar-height);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.15s, padding-left 0.2s ease;
+}
+
+body.scrolled #toolbar {
+  border-bottom-color: var(--separator);
+}
+
+/* With no sidebar, the title moves clear of the window buttons and the sidebar button. */
+body.sidebar-hidden #toolbar {
+  padding-left: 128px;
+}
+
+#title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+#title span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#doc-name {
+  font-weight: 700;
+}
+
+#doc-folder {
+  font-size: 11px;
+  color: var(--secondary);
+}
+
+.tool {
+  flex: none;
+  width: 34px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--secondary);
+}
+
+.tool:hover,
+.tool[aria-expanded] {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.tool:active {
+  background: var(--fill-strong);
+}
+
+.tool svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool .glyph {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+/* The sidebar button stays beside the window buttons when the sidebar closes. */
+#toggle-sidebar {
+  position: fixed;
+  top: 12px;
+  left: 84px;
+  z-index: 2;
+}
+
+/* Segmented control and stepper */
+
+.segmented,
+.stepper {
+  display: flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--fill);
+}
+
+.segmented button,
+.stepper button {
+  flex: 1;
+  min-width: 44px;
+  padding: 3px 10px;
+  border-radius: 5px;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--raised);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.16);
+  font-weight: 500;
+}
+
+.stepper button:active {
+  background: var(--fill-strong);
+}
+
+.stepper button:disabled {
+  opacity: 0.35;
+}
+
+.stepper button + button {
+  border-left: 1px solid var(--separator);
+  border-radius: 0 5px 5px 0;
+}
+
+.stepper .small-a { font-size: 11px; }
+.stepper .large-a { font-size: 16px; line-height: 1; }
+
+/* Popovers */
+
+.popover {
+  position: fixed;
+  top: 46px;
+  right: 12px;
+  z-index: 3;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sidebar) 86%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+  box-shadow: 0 0 0 0.5px var(--fill-strong), 0 10px 32px rgb(0 0 0 / 0.22);
+  animation: popover-in 0.12s ease-out;
+}
+
+#reading-popover {
+  right: 50px;
+  display: grid;
+  gap: 10px;
+  width: 290px;
+}
+
+.popover .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.popover .row .segmented,
+.popover .row .stepper {
+  width: 176px;
+}
+
+.popover.menu {
+  padding: 5px;
+  min-width: 190px;
+}
+
+.popover.menu button {
+  display: block;
+  width: 100%;
+  padding: 4px 10px;
+  border-radius: 5px;
+  text-align: left;
+}
+
+.popover.menu button:hover,
+.popover.menu button:focus-visible {
+  background: var(--accent);
+  color: #ffffff;
+  outline: none;
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Main area */
+
+#main {
+  flex: 1;
+  overflow-y: auto;
+  position: relative;
+}
+
+/* A file is above the window, ready for a drop. */
+body.dropping #main::after {
+  content: "";
+  position: fixed;
+  inset: 6px;
+  border: 3px solid var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  pointer-events: none;
+}
+
+/* One of three areas shows: the empty state, the error, or the document. */
+#doc,
+#error {
+  display: none;
+}
+
+body[data-state="document"] #doc { display: block; }
+body[data-state="document"] #empty,
+body[data-state="error"] #empty { display: none; }
+body[data-state="error"] #error { display: block; }
+
+#empty,
+#error {
+  max-width: 30em;
+  margin: 0 auto;
+  padding: 22vh 32px 0;
+  text-align: center;
+  color: var(--secondary);
+}
+
+#empty svg {
+  width: 56px;
+  height: 56px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+
+#empty h1,
+#error h1 {
+  margin: 14px 0 4px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+#empty p,
+#error p {
+  margin: 0;
+  font-size: 13px;
+}
+
+#error p {
+  -webkit-user-select: text;
+  user-select: text;
+}
 
 /* Document */
 
-#main {
-  overflow-y: auto;
-}
-
 #doc {
-  max-width: 44em;
+  max-width: 42em;
   margin: 0 auto;
-  padding: 48px 32px 96px;
-  font-family: Charter, "Iowan Old Style", Georgia, serif;
+  padding: 28px 40px 120px;
+  font-family: ui-serif, "New York", Charter, Georgia, serif;
   font-size: var(--font-size);
-  line-height: 1.65;
+  line-height: 1.62;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: auto;
 }
 
-#empty {
-  margin-top: 30vh;
-  text-align: center;
-  color: var(--muted);
-  font-family: -apple-system, sans-serif;
+:root[data-font="sans"] #doc {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.55;
 }
 
 #doc h1, #doc h2, #doc h3, #doc h4, #doc h5, #doc h6 {
-  font-family: -apple-system, "Segoe UI", sans-serif;
-  line-height: 1.25;
-  margin: 1.8em 0 0.6em;
-  scroll-margin-top: 24px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  margin: 1.9em 0 0.55em;
+  scroll-margin-top: 16px;
 }
 
-#doc h1 { font-size: 2em; margin-top: 0; }
-#doc h2 { font-size: 1.45em; padding-bottom: 0.25em; border-bottom: 1px solid var(--rule); }
-#doc h3 { font-size: 1.2em; }
-#doc h4 { font-size: 1em; }
+#doc h1 { font-size: 2.1em; font-weight: 700; letter-spacing: -0.022em; margin-top: 1.2em; }
+#doc h2 { font-size: 1.5em; font-weight: 700; }
+#doc h3 { font-size: 1.2em; font-weight: 600; }
+#doc h4, #doc h5, #doc h6 { font-size: 1em; font-weight: 600; letter-spacing: 0; }
+#doc > :first-child { margin-top: 0; }
 
-#doc a { color: var(--link); }
+#doc a { color: var(--link); text-decoration: none; cursor: pointer; }
+#doc a:hover { text-decoration: underline; }
 #doc a.anchor { display: none; }
 
 #doc p, #doc ul, #doc ol, #doc table, #doc pre, #doc blockquote {
   margin: 0 0 1em;
 }
 
-#doc li + li { margin-top: 0.25em; }
-#doc li > input[type="checkbox"] { margin-right: 0.4em; }
+#doc ul, #doc ol { padding-left: 1.5em; }
+#doc li + li { margin-top: 0.3em; }
+#doc li > ul, #doc li > ol { margin: 0.3em 0 0; }
+#doc ul:has(> li > input[type="checkbox"]) { list-style: none; padding-left: 0.2em; }
+#doc li > input[type="checkbox"] { margin: 0 0.5em 0 0; accent-color: var(--accent); }
 
 #doc hr {
   border: 0;
-  border-top: 1px solid var(--rule);
-  margin: 2em 0;
+  border-top: 1px solid var(--separator);
+  margin: 2.4em 0;
 }
 
-#doc img { max-width: 100%; }
+#doc img { max-width: 100%; border-radius: 6px; }
 
 #doc code {
-  font-family: "SF Mono", Menlo, monospace;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 0.86em;
-  background: var(--code-bg);
-  padding: 0.15em 0.35em;
-  border-radius: 4px;
+  background: var(--fill);
+  padding: 0.12em 0.36em;
+  border-radius: 5px;
 }
 
 #doc pre {
-  background: var(--code-bg);
-  padding: 14px 16px;
-  border-radius: 8px;
+  background: var(--fill);
+  padding: 14px 18px;
+  border-radius: 10px;
   overflow-x: auto;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 #doc pre code {
@@ -211,25 +519,35 @@ body {
 
 #doc blockquote {
   margin-left: 0;
-  padding: 0 1em;
-  border-left: 3px solid var(--rule);
-  color: var(--muted);
+  padding: 0 0 0 1.1em;
+  border-left: 3px solid var(--fill-strong);
+  color: var(--secondary);
 }
 
+#doc blockquote > :last-child { margin-bottom: 0; }
+
+/* A table has lines between the rows only. */
 #doc table {
   border-collapse: collapse;
-  font-family: -apple-system, sans-serif;
-  font-size: 0.9em;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.88em;
+  line-height: 1.4;
   display: block;
   overflow-x: auto;
 }
 
 #doc th, #doc td {
-  padding: 6px 12px;
-  border: 1px solid var(--rule);
+  padding: 8px 20px 8px 0;
+  border-bottom: 1px solid var(--separator);
+  text-align: left;
+  vertical-align: top;
 }
 
-#doc th { background: var(--panel); text-align: left; }
+#doc th {
+  font-weight: 600;
+  color: var(--secondary);
+  border-bottom-color: var(--fill-strong);
+}
 
 #doc mark {
   background: var(--mark);
@@ -238,22 +556,31 @@ body {
   border-radius: 3px;
 }
 
+#doc .footnotes {
+  margin-top: 3em;
+  padding-top: 1em;
+  border-top: 1px solid var(--separator);
+  font-size: 0.88em;
+  color: var(--secondary);
+}
+
 /* Alerts: > [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] */
 
 #doc .markdown-alert {
   --alert: var(--blue);
   margin: 0 0 1em;
-  padding: 10px 16px;
+  padding: 12px 18px;
   border-left: 4px solid var(--alert);
-  border-radius: 0 8px 8px 0;
+  border-radius: 4px 10px 10px 4px;
   background: color-mix(in srgb, var(--alert) var(--tint), transparent);
 }
 
 #doc .markdown-alert > :last-child { margin-bottom: 0; }
 
 #doc .markdown-alert-title {
-  margin-bottom: 0.3em;
-  font-family: -apple-system, sans-serif;
+  margin-bottom: 0.2em;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.88em;
   font-weight: 600;
   color: var(--alert);
 }
@@ -275,8 +602,8 @@ body {
 #doc .gray { color: var(--gray); }
 
 #doc [class*="bg-"] {
-  padding: 0.05em 0.3em;
-  border-radius: 4px;
+  padding: 0.05em 0.35em;
+  border-radius: 5px;
   background: color-mix(in srgb, var(--bg) var(--tint), transparent);
 }
 
@@ -288,11 +615,19 @@ body {
 #doc .bg-purple { --bg: var(--purple); }
 #doc .bg-gray { --bg: var(--gray); }
 
-/* Print and PDF: the document only, on a white page. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Print and PDF: the document only. */
 
 @media print {
-  body { display: block; height: auto; }
-  #sidebar { display: none; }
+  body { display: block; height: auto; overflow: visible; }
+  #sidebar, #toolbar, #toggle-sidebar, .popover { display: none; }
+  #content { display: block; height: auto; }
   #main { overflow: visible; }
   #doc { max-width: none; padding: 0; }
   #doc pre { white-space: pre-wrap; }

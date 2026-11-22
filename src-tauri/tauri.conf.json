@@ -12,7 +12,15 @@
       {
         "title": "mdview",
         "width": 1100,
-        "height": 800
+        "height": 800,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "minWidth": 560,
+        "minHeight": 400,
+        "trafficLightPosition": {
+          "x": 19,
+          "y": 26
+        }
       }
     ],
     "security": {
