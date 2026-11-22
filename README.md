@@ -20,6 +20,10 @@ Select **Edit** in the toolbar, or press Command-E. The window shows the Markdow
 
 The format bar writes the Markdown markers. Select text, then click a control. With no selection, the control puts the cursor between the markers. A second click on the same control removes the markers.
 
+The Return key in a list starts the next item. The Return key on an item with no text ends the list.
+
+The source and the result scroll together. Drag the line between them to change the widths.
+
 The app saves each change to the file. Undo is Command-Z.
 
 ## Style syntax

@@ -399,11 +399,11 @@ body[data-mode="edit"] #format-bar {
 
 body[data-mode="edit"] #editor {
   display: block;
-  flex: 1 1 0;
+  /* main.js sets --editor-share when the user moves the splitter. */
+  flex: 0 0 var(--editor-share, 50%);
   min-width: 0;
   padding: 20px 24px 80px;
   border: 0;
-  border-right: 1px solid var(--separator);
   outline: none;
   resize: none;
   background: var(--page);
@@ -413,6 +413,37 @@ body[data-mode="edit"] #editor {
   user-select: text;
   cursor: text;
   tab-size: 2;
+}
+
+/* The splitter is a line between the editor and the preview. The area that
+   takes the pointer is wider than the line. */
+#splitter {
+  display: none;
+}
+
+body[data-mode="edit"] #splitter {
+  display: block;
+  flex: none;
+  position: relative;
+  width: 1px;
+  background: var(--separator);
+  cursor: col-resize;
+}
+
+#splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 11px;
+}
+
+#splitter:hover,
+#splitter.dragging,
+#splitter:focus-visible {
+  background: var(--accent);
+  outline: 1px solid var(--accent);
 }
 
 /* The preview has less space beside the editor. */
@@ -814,7 +845,7 @@ body[data-state="error"] #error { display: block; }
 
 @media print {
   body { display: block; height: auto; overflow: visible; }
-  #sidebar, #toolbar, #toggle-sidebar, #notice, #format-bar, #editor, .popover { display: none !important; }
+  #sidebar, #toolbar, #toggle-sidebar, #notice, #format-bar, #editor, #splitter, .popover { display: none !important; }
   #workspace { display: block; }
   #content { display: block; height: auto; }
   #main { overflow: visible; }

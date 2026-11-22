@@ -56,6 +56,30 @@ export function blockEdit(value, start, end, before, after, placeholder) {
   };
 }
 
+// The Return key in a list or a quote. Return the edit that starts the next
+// item, or null when the cursor is not in an item. Return on an item with
+// no text removes its marker, which is how the user ends the list.
+export function continueListEdit(value, start, end) {
+  if (start !== end) return null;
+  const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+  const nextBreak = value.indexOf("\n", start);
+  const lineEnd = nextBreak === -1 ? value.length : nextBreak;
+  const line = value.slice(lineStart, lineEnd);
+
+  const match = line.match(/^(\s*)(?:([-*+]) (\[[ xX]\] )?|(\d+)([.)]) |(>) )/);
+  if (!match || start < lineStart + match[0].length) return null;
+  const [marker, indent, bullet, checkbox, number, delimiter] = match;
+
+  if (line.slice(marker.length).trim() === "") {
+    return { from: lineStart, to: lineEnd, insert: "", select: [lineStart, lineStart] };
+  }
+  let next = "> ";
+  if (bullet) next = bullet + " " + (checkbox ? "[ ] " : "");
+  if (number) next = Number(number) + 1 + delimiter + " ";
+  const insert = "\n" + indent + next;
+  return { from: start, to: start, insert, select: [start + insert.length, start + insert.length] };
+}
+
 // The marker at the start of a line: a heading, a quote, or a list item.
 const lineMarker = /^(#{1,6} |> |[-*+] \[[ xX]\] |[-*+] |\d+\. )/;
 

@@ -1,4 +1,4 @@
-import { blockEdit, lineStyles, linesEdit, wrapEdit } from "./format.js";
+import { blockEdit, continueListEdit, lineStyles, linesEdit, wrapEdit } from "./format.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -352,6 +352,7 @@ editor.addEventListener("input", () => {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(async () => {
     showDocument(await invoke("render_markdown", { markdown: editor.value }), true);
+    scrollTogether(editor, main);
   }, 150);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 500);
@@ -437,7 +438,67 @@ editor.addEventListener("keydown", (event) => {
   } else if (event.key === "Tab") {
     event.preventDefault();
     document.execCommand("insertText", false, "  ");
+  } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    const edit = continueListEdit(editor.value, editor.selectionStart, editor.selectionEnd);
+    if (edit) {
+      event.preventDefault();
+      applyEdit(edit);
+    }
   }
+});
+
+// The editor and the preview scroll together. Each pane goes to the same
+// fraction of its height as the other pane. The two heights are different,
+// so a line and its result are near each other, but not always level.
+let scrollFollower = null; // The pane that this code moved, so that its scroll event does not move the first pane back.
+
+function scrollTogether(leader, follower) {
+  if (!isEditing()) return;
+  if (scrollFollower === leader) {
+    scrollFollower = null;
+    return;
+  }
+  const leaderRange = leader.scrollHeight - leader.clientHeight;
+  const followerRange = follower.scrollHeight - follower.clientHeight;
+  if (leaderRange <= 0) return;
+  const target = Math.round((leader.scrollTop / leaderRange) * followerRange);
+  if (target === Math.round(follower.scrollTop)) return;
+  scrollFollower = follower;
+  follower.scrollTop = target;
+}
+
+editor.addEventListener("scroll", () => scrollTogether(editor, main), { passive: true });
+main.addEventListener("scroll", () => scrollTogether(main, editor), { passive: true });
+
+// The splitter sets the share of the width that the editor gets.
+const splitter = document.querySelector("#splitter");
+const workspace = document.querySelector("#workspace");
+
+function setEditorShare(percent) {
+  const clamped = Math.min(80, Math.max(20, percent));
+  workspace.style.setProperty("--editor-share", clamped + "%");
+  localStorage.setItem("editorShare", clamped);
+}
+
+function editorShare() {
+  return Number(localStorage.getItem("editorShare")) || 50;
+}
+
+setEditorShare(editorShare());
+splitter.addEventListener("pointerdown", (event) => {
+  splitter.setPointerCapture(event.pointerId);
+  splitter.classList.add("dragging");
+});
+splitter.addEventListener("pointermove", (event) => {
+  if (!splitter.hasPointerCapture(event.pointerId)) return;
+  const bounds = workspace.getBoundingClientRect();
+  setEditorShare(((event.clientX - bounds.left) / bounds.width) * 100);
+});
+splitter.addEventListener("pointerup", () => splitter.classList.remove("dragging"));
+splitter.addEventListener("dblclick", () => setEditorShare(50));
+splitter.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowLeft") setEditorShare(editorShare() - 2);
+  if (event.key === "ArrowRight") setEditorShare(editorShare() + 2);
 });
 
 // Events from the Rust side and from the window.
