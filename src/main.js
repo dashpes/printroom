@@ -1,3 +1,5 @@
+import { blockEdit, lineStyles, linesEdit, wrapEdit } from "./format.js";
+
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const { openUrl } = window.__TAURI__.opener;
@@ -8,13 +10,15 @@ const main = document.querySelector("#main");
 const doc = document.querySelector("#doc");
 const outline = document.querySelector("#outline");
 const files = document.querySelector("#files");
+const editor = document.querySelector("#editor");
 
 // The document that the window shows. `open_document` in lib.rs gives its fields.
 let current = null;
 
 async function open(path) {
   const sameFile = current && current.path === path;
-  const scrollTop = main.scrollTop;
+  // The text in the editor belongs to the file that is open now. Save it first.
+  if (!sameFile) await saveNow();
   try {
     current = await invoke("open_document", { path });
   } catch (error) {
@@ -22,12 +26,24 @@ async function open(path) {
     return;
   }
   document.body.dataset.state = "document";
-  doc.innerHTML = current.html;
-  // A reload of the same file keeps the position. A different file starts at the top.
-  main.scrollTop = sameFile ? scrollTop : 0;
   showTitle();
-  showOutline();
   showFiles();
+
+  if (isEditing() && sameFile) {
+    // The editor has the newest text. Take the text from the disk only when
+    // a different program changed the file, and no edit waits for a save.
+    if (saveTimer !== null || current.markdown === editor.value) return;
+  }
+  if (isEditing()) loadEditor();
+  showDocument(current.html, sameFile);
+}
+
+// A reload of the same file keeps the position. A different file starts at the top.
+function showDocument(html, keepPosition) {
+  const scrollTop = main.scrollTop;
+  doc.innerHTML = html;
+  main.scrollTop = keepPosition ? scrollTop : 0;
+  showOutline();
 }
 
 function showError(message) {
@@ -283,6 +299,8 @@ document.querySelector("#open-file").addEventListener("click", chooseFile);
 const menuCommands = {
   print,
   open: chooseFile,
+  save: saveNow,
+  "toggle-edit": () => setMode(isEditing() ? "view" : "edit"),
   "export-docx": exportDocx,
   "toggle-sidebar": toggleSidebar,
   "text-actual": () => setFontSize(defaultFontSize),
@@ -290,6 +308,137 @@ const menuCommands = {
   "text-smaller": () => setFontSize(fontSize() - 1),
 };
 listen("menu", (event) => menuCommands[event.payload]?.());
+
+// Edit mode. The editor shows the Markdown source, and the preview beside
+// it shows the result. The app saves each change, as macOS documents do.
+let editorPath = null; // The file that the text in the editor belongs to.
+let previewTimer = null;
+let saveTimer = null;
+
+function isEditing() {
+  return document.body.dataset.mode === "edit";
+}
+
+function loadEditor() {
+  editor.value = current.markdown;
+  editorPath = current.path;
+}
+
+async function setMode(mode) {
+  if (mode === "edit" && !current) return;
+  if (mode === "view") await saveNow();
+  document.body.dataset.mode = mode;
+  for (const button of document.querySelectorAll("#mode button")) {
+    button.setAttribute("aria-pressed", button.dataset.mode === mode);
+  }
+  if (mode === "edit") {
+    loadEditor();
+    editor.focus();
+  }
+}
+
+async function saveNow() {
+  if (saveTimer === null) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  try {
+    await invoke("save_document", { path: editorPath, markdown: editor.value });
+  } catch (error) {
+    showNotice(String(error));
+  }
+}
+
+editor.addEventListener("input", () => {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    showDocument(await invoke("render_markdown", { markdown: editor.value }), true);
+  }, 150);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 500);
+});
+window.addEventListener("blur", saveNow);
+
+document.querySelector("#mode").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (button) setMode(button.dataset.mode);
+});
+
+// Replace text through the browser's own edit command, so that Undo works.
+function applyEdit(edit) {
+  editor.focus();
+  editor.setSelectionRange(edit.from, edit.to);
+  document.execCommand(edit.insert ? "insertText" : "delete", false, edit.insert);
+  editor.setSelectionRange(...edit.select);
+}
+
+function wrap(before, after) {
+  applyEdit(wrapEdit(editor.value, editor.selectionStart, editor.selectionEnd, before, after));
+}
+
+function styleLines(style) {
+  applyEdit(linesEdit(editor.value, editor.selectionStart, editor.selectionEnd, lineStyles[style]));
+}
+
+function insertBlock(before, after, placeholder) {
+  applyEdit(blockEdit(editor.value, editor.selectionStart, editor.selectionEnd, before, after, placeholder));
+}
+
+function insertLink() {
+  const address = "https://";
+  const edit = wrapEdit(editor.value, editor.selectionStart, editor.selectionEnd, "[", `](${address})`);
+  // With link text selected, the next thing to type is the address.
+  const [start, end] = edit.select;
+  if (end > start) edit.select = [end + 2, end + 2 + address.length];
+  applyEdit(edit);
+}
+
+// The buttons of the format bar, by their `data-command`.
+const formatCommands = {
+  bold: () => wrap("**", "**"),
+  italic: () => wrap("*", "*"),
+  strike: () => wrap("~~", "~~"),
+  highlight: () => wrap("==", "=="),
+  code: () => wrap("`", "`"),
+  link: insertLink,
+  bullet: () => styleLines("bullet"),
+  numbered: () => styleLines("numbered"),
+  task: () => styleLines("task"),
+  quote: () => styleLines("quote"),
+  codeBlock: () => insertBlock("```\n", "\n```", "code"),
+  table: () => insertBlock("| Column 1 | Column 2 |\n| --- | --- |\n| ", " |  |", "Cell"),
+  rule: () => insertBlock("---", "", ""),
+};
+
+// The menus of the format bar, by their `data-menu`. Each gets the selected value.
+const formatMenus = {
+  style: styleLines,
+  color: (color) => wrap("[", `]{.${color}}`),
+  size: (size) => wrap("[", `]{.${size}}`),
+  alert: (type) => insertBlock(`> [!${type}]\n> `, "", "Text"),
+};
+
+const formatBar = document.querySelector("#format-bar");
+formatBar.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (button) formatCommands[button.dataset.command]();
+});
+formatBar.addEventListener("change", (event) => {
+  const menu = event.target;
+  formatMenus[menu.dataset.menu](menu.value);
+  // A menu is a list of commands. It goes back to its title after each one.
+  menu.selectedIndex = 0;
+});
+
+const editorShortcuts = { b: "bold", i: "italic", k: "link" };
+editor.addEventListener("keydown", (event) => {
+  if (event.metaKey && editorShortcuts[event.key]) {
+    event.preventDefault();
+    formatCommands[editorShortcuts[event.key]]();
+  } else if (event.key === "Tab") {
+    event.preventDefault();
+    document.execCommand("insertText", false, "  ");
+  }
+});
 
 // Events from the Rust side and from the window.
 let reloadTimer = null;
