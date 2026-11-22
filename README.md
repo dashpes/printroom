@@ -1,8 +1,8 @@
-# mdview
+# Inkwell
 
-mdview is a desktop app that shows a Markdown file as a report. The core is Rust. The window is a Tauri webview.
+Inkwell is a desktop app that shows a Markdown file as a report. The core is Rust. The window is a Tauri webview.
 
-![A report in mdview, with a status label, an alert box, and a table with colored results](docs/screenshots/view.png)
+![A report in Inkwell, with a status label, an alert box, and a table with colored results](docs/screenshots/view.png)
 
 ## Functions
 
@@ -32,7 +32,7 @@ The app saves each change to the file. Undo is Command-Z.
 
 ## Style syntax
 
-mdview adds color to Markdown with the Pandoc attribute syntax. Other viewers show the syntax as plain text.
+Inkwell adds color to Markdown with the Pandoc attribute syntax. Other viewers show the syntax as plain text.
 
 | Source                              | Result                                   |
 | ----------------------------------- | ---------------------------------------- |
@@ -54,12 +54,12 @@ The app follows the light or dark appearance of the system.
 
 ## Skill for AI agents
 
-`skills/mdview/SKILL.md` tells an AI agent how to write a Markdown file for mdview. It contains the style syntax and the rules for a readable report.
+`skills/inkwell/SKILL.md` tells an AI agent how to write a Markdown file for Inkwell. It contains the style syntax and the rules for a readable report.
 
 To install the skill for Claude Code, copy the directory:
 
 ```sh
-cp -r skills/mdview ~/.claude/skills/
+cp -r skills/inkwell ~/.claude/skills/
 ```
 
 `docs/example-report.md` is a report that follows the rules of the skill.
@@ -69,25 +69,25 @@ cp -r skills/mdview ~/.claude/skills/
 1. Install Rust, Node.js, and the Xcode command line tools.
 2. Run `npm install`.
 3. Run `npm run tauri build -- --bundles app`.
-4. Copy `src-tauri/target/release/bundle/macos/mdview.app` to `/Applications`.
+4. Copy `src-tauri/target/release/bundle/macos/Inkwell.app` to `/Applications`.
 
 ## Open a file
 
 Use one of these methods:
 
 - Select **File > Open** (Command-O).
-- Run `open -a mdview file.md`.
+- Run `open -a Inkwell file.md`.
 - Drop a file on the window.
-- Run the binary with a path: `mdview.app/Contents/MacOS/mdview file.md`.
+- Run the binary with a path: `Inkwell.app/Contents/MacOS/inkwell file.md`.
 
-## Make mdview the default app for Markdown
+## Make Inkwell the default app for Markdown
 
 1. Select a `.md` file in Finder.
 2. Press Command-I.
-3. Select mdview in the **Open with** list.
+3. Select Inkwell in the **Open with** list.
 4. Click **Change All**.
 
-After this procedure, `open file.md` shows the file in mdview.
+After this procedure, `open file.md` shows the file in Inkwell.
 
 ## Do the tests
 

@@ -76,8 +76,8 @@ fn convert(source: &Path, output: &Path) -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .map(|time| time.as_nanos())
         .unwrap_or_default();
-    let filter = std::env::temp_dir().join(format!("mdview-docx-{nanos}.lua"));
-    let reference = std::env::temp_dir().join(format!("mdview-docx-{nanos}.docx"));
+    let filter = std::env::temp_dir().join(format!("inkwell-docx-{nanos}.lua"));
+    let reference = std::env::temp_dir().join(format!("inkwell-docx-{nanos}.docx"));
     let written =
         std::fs::write(&filter, FILTER).and_then(|()| std::fs::write(&reference, REFERENCE));
 
@@ -146,7 +146,7 @@ mod tests {
 
     /// A new empty directory for one test.
     fn test_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("mdview-test-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("inkwell-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

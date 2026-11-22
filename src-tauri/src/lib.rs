@@ -183,7 +183,7 @@ pub fn run() {
             app.on_menu_event(|app, event| {
                 let _ = app.emit("menu", event.id().as_ref());
             });
-            // `mdview <file>` from a terminal.
+            // A file path as the first argument, from a terminal.
             if let Some(argument) = std::env::args().nth(1) {
                 show_file(app.handle(), PathBuf::from(argument));
             }

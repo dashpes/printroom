@@ -13,7 +13,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             .build(app)
     };
 
-    let app_menu = SubmenuBuilder::new(app, "mdview")
+    let app_menu = SubmenuBuilder::new(app, "Inkwell")
         .about(None)
         .separator()
         .services()

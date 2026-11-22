@@ -1,6 +1,6 @@
-# mdview sample {.blue}
+# Inkwell sample {.blue}
 
-This file shows each element that mdview can show. Open it with `mdview sample.md`.
+This file shows each element that Inkwell can show. Open it with `open -a Inkwell sample.md`.
 
 ## Color and style
 

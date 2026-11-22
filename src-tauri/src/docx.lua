@@ -1,4 +1,4 @@
--- A pandoc filter that keeps the colors of the mdview style syntax in docx.
+-- A pandoc filter that keeps the colors of the Inkwell style syntax in docx.
 --
 -- The docx writer of pandoc has no text color. This filter replaces each
 -- styled span and each styled heading text with raw OpenXML runs that have
