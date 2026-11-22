@@ -117,8 +117,8 @@ end
 -- OpenXML schema requires.
 local function run(text, style)
   local properties = {}
-  if style.code then
-    table.insert(properties, '<w:rStyle w:val="VerbatimChar"/>')
+  if style.rstyle then
+    table.insert(properties, '<w:rStyle w:val="' .. style.rstyle .. '"/>')
   end
   if style.bold then
     table.insert(properties, "<w:b/>")
@@ -156,7 +156,7 @@ local function styled(inlines, style)
     elseif kind == "LineBreak" then
       result:insert(pandoc.RawInline("openxml", "<w:r><w:br/></w:r>"))
     elseif kind == "Code" then
-      result:insert(run(inline.text, with(style, { code = true })))
+      result:insert(run(inline.text, with(style, { rstyle = "VerbatimChar" })))
     elseif kind == "Strong" then
       result:extend(styled(inline.content, with(style, { bold = true })))
     elseif kind == "Emph" then
@@ -202,18 +202,71 @@ function Header(header)
   end
 end
 
+-- Give the blocks a paragraph style of the reference document.
+local function with_style(name, blocks)
+  return pandoc.Div(blocks, pandoc.Attr("", {}, { ["custom-style"] = name }))
+end
+
+-- Return the block and an empty paragraph after it. Word has no space after
+-- a table, so the style "Table Space" gives the space.
+local function spaced(block)
+  return pandoc.Blocks({ block, with_style("Table Space", { pandoc.Para({ pandoc.Str("") }) }) })
+end
+
+-- Return the blocks in a table with one cell, and the space after it.
+-- The table style of the reference document gives the box: the rule, the
+-- fill, and the padding. A paragraph border cannot hold a list, because
+-- the indent of a list item moves its border. pandoc writes the
+-- custom-style of a table as the style ID, so the name has no space.
+local function boxed(blocks, table_style)
+  local box = pandoc.utils.from_simple_table(
+    pandoc.SimpleTable({}, { pandoc.AlignDefault }, { 1 }, {}, { { blocks } })
+  )
+  box.attr = pandoc.Attr("", {}, { ["custom-style"] = table_style })
+  return spaced(box)
+end
+
 -- An alert is a Div with the alert type as its class. Its first child is a
--- Div with the class "title". Show the title in bold in the alert color.
+-- Div with the class "title". The alert becomes a box with the table style
+-- AlertNote, AlertTip, and so on.
+-- The title goes at the start of the first paragraph, with a line break,
+-- so that no paragraph space comes between the title and the text.
 function Div(div)
-  local theme = ALERT[div.classes[1] or ""]
+  local class = div.classes[1] or ""
   local title = div.content[1]
-  if theme and title and title.t == "Div" and title.classes:includes("title") then
-    local text = pandoc.utils.stringify(title)
-    title.content = { pandoc.Para({ run(text, { color = THEME[theme], bold = true }) }) }
-    return div
+  if not (ALERT[class] and title and title.t == "Div" and title.classes:includes("title")) then
+    return nil
   end
+  local text = pandoc.utils.stringify(title)
+  local heading = run(text, { color = THEME[ALERT[class]], rstyle = "AlertTitle" })
+  local body = pandoc.Blocks({ table.unpack(div.content, 2) })
+  local first = body[1]
+  if first and (first.t == "Para" or first.t == "Plain") then
+    first.content:insert(1, heading)
+    first.content:insert(2, pandoc.RawInline("openxml", "<w:r><w:br/></w:r>"))
+  else
+    body:insert(1, pandoc.Para({ heading }))
+  end
+  return boxed(body, "Alert" .. class:sub(1, 1):upper() .. class:sub(2))
+end
+
+-- A block quote becomes a box with the table style BlockQuote: a gray rule
+-- and gray text.
+function BlockQuote(quote)
+  return boxed(quote.content, "BlockQuote")
+end
+
+function Table(tbl)
+  return spaced(tbl)
 end
 
 return {
-  { traverse = "topdown", Span = Span, Header = Header, Div = Div },
+  {
+    traverse = "topdown",
+    Span = Span,
+    Header = Header,
+    Div = Div,
+    Table = Table,
+    BlockQuote = BlockQuote,
+  },
 }

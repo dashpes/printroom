@@ -262,12 +262,34 @@ mod tests {
     }
 
     #[test]
+    fn sample_alerts_are_boxes_with_the_title_in_the_first_paragraph() {
+        let sample = include_str!("../../sample.md");
+        let Some(xml) = document_xml("alerts", sample) else {
+            return;
+        };
+        for style in ["AlertNote", "AlertTip", "AlertWarning", "AlertCaution"] {
+            assert!(
+                xml.contains(&format!(r#"<w:tblStyle w:val="{style}" />"#)),
+                "{style}"
+            );
+        }
+        assert!(xml.contains(
+            r#"<w:rStyle w:val="AlertTitle"/><w:color w:val="0060D0"/></w:rPr><w:t xml:space="preserve">Note</w:t></w:r><w:r><w:br/></w:r>"#
+        ));
+        assert!(xml.contains(r#"<w:tblStyle w:val="BlockQuote" />"#));
+        // 4 alerts, 1 table, and 1 block quote: each has an empty paragraph
+        // after it for the space.
+        assert_eq!(xml.matches(r#"<w:pStyle w:val="TableSpace" />"#).count(), 6);
+    }
+
+    #[test]
     fn export_uses_the_reference_styles() {
         let Some(docx) = export("styles", "# Title\n") else {
             return;
         };
         let styles = docx_part(&docx, "word/styles.xml");
         assert!(styles.contains(r#"<w:rFonts w:ascii="Georgia""#));
+        assert!(styles.contains(r#"w:styleId="AlertNote""#));
         assert!(styles.contains(r#"w:styleId="SourceCode""#));
         // Heading 1 is near-black sans, not the blue of pandoc.
         let start = styles.find(r#"w:styleId="Heading1""#).unwrap();

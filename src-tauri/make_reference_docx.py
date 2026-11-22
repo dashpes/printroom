@@ -42,10 +42,19 @@ LINK = "0066CC"
 FILL = "F0F0F0"  # --fill: 6% black
 RULE = "E6E6E6"  # --separator and --fill-strong: 10% black
 
+# The alerts: the theme color and its 12% tint on white, as in docx.lua.
+ALERTS = {
+    "Note": ("0060D0", "E0ECF9"),
+    "Tip": ("1D7A34", "E4EFE7"),
+    "Important": ("8944AB", "F1E9F5"),
+    "Warning": ("946200", "F2ECE0"),
+    "Caution": ("D70015", "FAE0E3"),
+}
+
 # Sizes in half-points. The body is 11 pt. The headings have the ratios of
 # styles.css: 2.1, 1.5, 1.2, and 1.0 times the body.
 BODY = 22
-SMALL = 19  # 0.88 times the body: tables and footnotes
+SMALL = 19  # 0.88 times the body: tables, footnotes, alert titles
 CODE = 19  # 0.86 times the body
 
 # The CSS line height is 1.62. Word multiplies the line height of the font,
@@ -53,9 +62,11 @@ CODE = 19  # 0.86 times the body
 LINE = 340
 # The space after a paragraph: 1em.
 AFTER = 220
-# The padding of a code block. The box goes this distance into
+# The padding of a code block or an alert. The box goes this distance into
 # the page margin, so that its text aligns with the body text.
 PADDING = 200
+# The space between the rule of a block quote and its text: 1.1em.
+QUOTE_PADDING = 240
 
 
 def fonts(name):
@@ -106,6 +117,38 @@ def heading(level, size, before, after):
       <w:sz w:val="{size}"/>
       <w:szCs w:val="{size}"/>
     </w:rPr>
+  </w:style>"""
+
+
+def alert(name, color, tint):
+    """A table style for an alert: one cell with the tint and a left rule.
+
+    The table text aligns with the body text. Thus the box goes into the
+    page margin by the cell margin, as a code block does.
+
+    A table cell can contain each type of block, also a list. A paragraph
+    border cannot: the indent of a list item moves its border.
+    """
+    return f"""
+  <w:style w:type="table" w:customStyle="1" w:styleId="Alert{name}">
+    <w:name w:val="Alert {name}"/>
+    <w:basedOn w:val="TableNormal"/>
+    <w:qFormat/>
+    <w:tblPr>
+      <w:tblInd w:w="0" w:type="dxa"/>
+      <w:tblBorders>
+        <w:left w:val="single" w:sz="24" w:space="0" w:color="{color}"/>
+      </w:tblBorders>
+      <w:tblCellMar>
+        <w:top w:w="160" w:type="dxa"/>
+        <w:left w:w="{PADDING}" w:type="dxa"/>
+        <w:bottom w:w="0" w:type="dxa"/>
+        <w:right w:w="{PADDING}" w:type="dxa"/>
+      </w:tblCellMar>
+    </w:tblPr>
+    <w:tcPr>
+      <w:shd w:val="clear" w:color="auto" w:fill="{tint}"/>
+    </w:tcPr>
   </w:style>"""
 
 
@@ -180,6 +223,30 @@ STYLES = [
     heading(4, BODY, 200, 120),
     heading(5, BODY, 200, 120),
     heading(6, BODY, 200, 120),
+    # A block quote: one table cell with a gray left rule and gray text.
+    # The table moves right by the cell margin, so that the rule is at the
+    # left margin of the page, as in the app.
+    f"""
+  <w:style w:type="table" w:customStyle="1" w:styleId="BlockQuote">
+    <w:name w:val="Block Quote"/>
+    <w:basedOn w:val="TableNormal"/>
+    <w:qFormat/>
+    <w:rPr>
+      <w:color w:val="{SECONDARY}"/>
+    </w:rPr>
+    <w:tblPr>
+      <w:tblInd w:w="{QUOTE_PADDING}" w:type="dxa"/>
+      <w:tblBorders>
+        <w:left w:val="single" w:sz="24" w:space="0" w:color="{RULE}"/>
+      </w:tblBorders>
+      <w:tblCellMar>
+        <w:top w:w="0" w:type="dxa"/>
+        <w:left w:w="{QUOTE_PADDING}" w:type="dxa"/>
+        <w:bottom w:w="0" w:type="dxa"/>
+        <w:right w:w="0" w:type="dxa"/>
+      </w:tblCellMar>
+    </w:tblPr>
+  </w:style>""",
     f"""
   <w:style w:type="paragraph" w:styleId="FootnoteText">
     <w:name w:val="Footnote Text"/>
@@ -275,7 +342,31 @@ STYLES = [
       <w:color w:val="{LINK}"/>
     </w:rPr>
   </w:style>""",
-]
+    # The title of an alert. docx.lua adds the color.
+    f"""
+  <w:style w:type="character" w:customStyle="1" w:styleId="AlertTitle">
+    <w:name w:val="Alert Title"/>
+    <w:basedOn w:val="DefaultParagraphFont"/>
+    <w:rPr>
+      {fonts(SANS)}
+      <w:b/>
+      <w:bCs/>
+      <w:sz w:val="{SMALL}"/>
+      <w:szCs w:val="{SMALL}"/>
+    </w:rPr>
+  </w:style>""",
+    # An empty paragraph after a table or an alert. Word has no space after
+    # a table, and CSS has 1em.
+    f"""
+  <w:style w:type="paragraph" w:customStyle="1" w:styleId="TableSpace">
+    <w:name w:val="Table Space"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="BodyText"/>
+    <w:pPr>
+      <w:spacing w:before="0" w:after="0" w:line="{AFTER}" w:lineRule="exact"/>
+    </w:pPr>
+  </w:style>""",
+] + [alert(name, color, tint) for name, (color, tint) in ALERTS.items()]
 
 
 def style_id(style):
