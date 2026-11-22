@@ -5,6 +5,9 @@
 //! filter writes raw OpenXML runs. The filter takes the color values from an
 //! allowlist. Raw OpenXML in the document stays off, because the document is
 //! not trusted.
+//!
+//! `reference.docx` gives the fonts, the sizes, and the styles of the boxes.
+//! `make_reference_docx.py` makes it from the default of pandoc.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -17,6 +20,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::AppState;
 
 const FILTER: &str = include_str!("docx.lua");
+const REFERENCE: &[u8] = include_bytes!("reference.docx");
 
 /// The pandoc input format. The extensions match the options in `render.rs`.
 /// `-raw_attribute` stops raw OpenXML in the document.
@@ -73,14 +77,22 @@ fn convert(source: &Path, output: &Path) -> Result<(), String> {
         .map(|time| time.as_nanos())
         .unwrap_or_default();
     let filter = std::env::temp_dir().join(format!("mdview-docx-{nanos}.lua"));
-    std::fs::write(&filter, FILTER).map_err(|e| format!("Cannot write the pandoc filter: {e}"))?;
+    let reference = std::env::temp_dir().join(format!("mdview-docx-{nanos}.docx"));
+    let written =
+        std::fs::write(&filter, FILTER).and_then(|()| std::fs::write(&reference, REFERENCE));
 
-    let result = Command::new(&pandoc)
-        .args(pandoc_args(source, output, &filter))
-        .output();
+    let result = written
+        .map_err(|e| format!("Cannot write the pandoc files to the temporary directory: {e}"))
+        .and_then(|()| {
+            Command::new(&pandoc)
+                .args(pandoc_args(source, output, &filter, &reference))
+                .output()
+                .map_err(|e| format!("Cannot start {}: {e}", pandoc.display()))
+        });
     let _ = std::fs::remove_file(&filter);
+    let _ = std::fs::remove_file(&reference);
 
-    let result = result.map_err(|e| format!("Cannot start {}: {e}", pandoc.display()))?;
+    let result = result?;
     if !result.status.success() {
         return Err(format!(
             "pandoc cannot convert {}: {}",
@@ -109,7 +121,7 @@ fn find_pandoc(path_var: Option<&OsStr>) -> Option<PathBuf> {
 
 /// The arguments for pandoc. The resource path is the directory of the
 /// source, so that pandoc finds images that have a relative path.
-fn pandoc_args(source: &Path, output: &Path, filter: &Path) -> Vec<OsString> {
+fn pandoc_args(source: &Path, output: &Path, filter: &Path, reference: &Path) -> Vec<OsString> {
     let dir = source.parent().unwrap_or(Path::new("."));
     vec![
         source.into(),
@@ -121,6 +133,8 @@ fn pandoc_args(source: &Path, output: &Path, filter: &Path) -> Vec<OsString> {
         dir.into(),
         "--lua-filter".into(),
         filter.into(),
+        "--reference-doc".into(),
+        reference.into(),
         "--output".into(),
         output.into(),
     ]
@@ -150,6 +164,7 @@ mod tests {
             Path::new("/notes/report.md"),
             Path::new("/out/report.docx"),
             Path::new("/tmp/filter.lua"),
+            Path::new("/tmp/reference.docx"),
         );
         let expected = [
             "/notes/report.md",
@@ -161,6 +176,8 @@ mod tests {
             "/notes",
             "--lua-filter",
             "/tmp/filter.lua",
+            "--reference-doc",
+            "/tmp/reference.docx",
             "--output",
             "/out/report.docx",
         ];
@@ -183,9 +200,9 @@ mod tests {
         assert_ne!(found, Some(dir.join("pandoc")));
     }
 
-    /// Convert `markdown` with the real pandoc and return `word/document.xml`.
+    /// Convert `markdown` with the real pandoc and return the docx file.
     /// Return `None` if pandoc is not installed.
-    fn document_xml(name: &str, markdown: &str) -> Option<String> {
+    fn export(name: &str, markdown: &str) -> Option<PathBuf> {
         if find_pandoc(std::env::var_os("PATH").as_deref()).is_none() {
             eprintln!("pandoc is not installed; the test does nothing");
             return None;
@@ -195,14 +212,25 @@ mod tests {
         let output = dir.join("test.docx");
         std::fs::write(&source, markdown).unwrap();
         convert(&source, &output).unwrap();
+        Some(output)
+    }
+
+    /// Return one file of a docx file, for example `word/document.xml`.
+    fn docx_part(docx: &Path, part: &str) -> String {
         let unzip = Command::new("unzip")
             .arg("-p")
-            .arg(&output)
-            .arg("word/document.xml")
+            .arg(docx)
+            .arg(part)
             .output()
             .unwrap();
         assert!(unzip.status.success());
-        Some(String::from_utf8(unzip.stdout).unwrap())
+        String::from_utf8(unzip.stdout).unwrap()
+    }
+
+    /// Convert `markdown` and return `word/document.xml`, or `None` if
+    /// pandoc is not installed.
+    fn document_xml(name: &str, markdown: &str) -> Option<String> {
+        export(name, markdown).map(|docx| docx_part(&docx, "word/document.xml"))
     }
 
     #[test]
@@ -225,12 +253,95 @@ mod tests {
         assert!(
             xml.contains(r#"<w:color w:val="8944AB"/></w:rPr><w:t xml:space="preserve">colored<"#)
         );
-        assert!(
-            xml.contains(r#"<w:highlight w:val="yellow" />"#),
-            "==highlight=="
-        );
-        assert!(xml.contains("<w:tbl>"));
+        // ==highlight== has the fill of --mark, not the Word highlighter.
+        assert!(xml.contains(
+            r#"<w:shd w:val="clear" w:color="auto" w:fill="FFE58A"/></w:rPr><w:t xml:space="preserve">highlight<"#
+        ));
+        assert!(!xml.contains("<w:highlight"));
+        assert!(xml.contains(r#"<w:tblStyle w:val="Table" />"#));
         assert!(xml.contains("w:footnoteReference"));
+    }
+
+    #[test]
+    fn sample_alerts_are_boxes_with_the_title_in_the_first_paragraph() {
+        let sample = include_str!("../../sample.md");
+        let Some(xml) = document_xml("alerts", sample) else {
+            return;
+        };
+        for style in ["AlertNote", "AlertTip", "AlertWarning", "AlertCaution"] {
+            assert!(
+                xml.contains(&format!(r#"<w:tblStyle w:val="{style}" />"#)),
+                "{style}"
+            );
+        }
+        assert!(xml.contains(
+            r#"<w:rStyle w:val="AlertTitle"/><w:color w:val="0060D0"/></w:rPr><w:t xml:space="preserve">Note</w:t></w:r><w:r><w:br/></w:r>"#
+        ));
+        assert!(xml.contains(r#"<w:tblStyle w:val="BlockQuote" />"#));
+        // 4 alerts, 1 table, and 1 block quote: each has an empty paragraph
+        // after it for the space.
+        assert_eq!(xml.matches(r#"<w:pStyle w:val="TableSpace" />"#).count(), 6);
+    }
+
+    #[test]
+    fn task_list_keeps_the_boxes() {
+        let Some(xml) = document_xml("tasks", "- [x] Done\n- [ ] Open\n") else {
+            return;
+        };
+        let item = |box_char: &str, text: &str| {
+            format!(
+                r#"<w:pStyle w:val="TaskItem" /></w:pPr><w:r><w:rPr><w:rStyle w:val="TaskBox"/></w:rPr><w:t xml:space="preserve">{box_char}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t xml:space="preserve">{text}<"#
+            )
+        };
+        assert!(xml.contains(&item("\u{2611}", "Done")), "{xml}");
+        assert!(xml.contains(&item("\u{2610}", "Open")), "{xml}");
+        assert!(
+            !xml.contains("w:numPr"),
+            "a task list is not a Word list: {xml}"
+        );
+    }
+
+    #[test]
+    fn list_with_a_plain_item_stays_a_list() {
+        let Some(xml) = document_xml("mixed", "- [x] Done\n- Plain\n") else {
+            return;
+        };
+        assert!(xml.contains("w:numPr"), "{xml}");
+        assert!(!xml.contains("TaskItem"), "{xml}");
+    }
+
+    #[test]
+    fn horizontal_rule_is_a_styled_paragraph() {
+        let Some(xml) = document_xml("rule", "Above\n\n---\n\nBelow\n") else {
+            return;
+        };
+        assert!(
+            xml.contains(r#"<w:pStyle w:val="HorizontalRule" />"#),
+            "{xml}"
+        );
+        assert!(!xml.contains("o:hr"), "{xml}");
+    }
+
+    #[test]
+    fn export_uses_the_reference_styles() {
+        let Some(docx) = export("styles", "# Title\n") else {
+            return;
+        };
+        let styles = docx_part(&docx, "word/styles.xml");
+        assert!(styles.contains(r#"<w:rFonts w:ascii="Georgia""#));
+        assert!(styles.contains(r#"w:styleId="AlertNote""#));
+        assert!(styles.contains(r#"w:styleId="SourceCode""#));
+        // Heading 1 is near-black sans, not the blue of pandoc.
+        let start = styles.find(r#"w:styleId="Heading1""#).unwrap();
+        let end = start + styles[start..].find("</w:style>").unwrap();
+        let heading = &styles[start..end];
+        assert!(heading.contains(r#"w:ascii="Helvetica Neue""#), "{heading}");
+        assert!(heading.contains(r#"<w:color w:val="1D1D1F""#), "{heading}");
+    }
+
+    #[test]
+    fn reference_doc_is_a_zip_file() {
+        assert!(REFERENCE.starts_with(b"PK\x03\x04"));
     }
 
     #[test]
