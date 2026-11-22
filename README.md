@@ -1,8 +1,8 @@
-# Inkwell
+# Printroom
 
-Inkwell is a desktop app that shows a Markdown file as a report. The core is Rust. The window is a Tauri webview.
+Printroom is a desktop app that shows a Markdown file as a report. The core is Rust. The window is a Tauri webview.
 
-![A report in Inkwell, with a status label, an alert box, and a table with colored results](docs/screenshots/view.png)
+![A report in Printroom, with a status label, an alert box, and a table with colored results](docs/screenshots/view.png)
 
 ## Functions
 
@@ -32,7 +32,7 @@ The app saves each change to the file. Undo is Command-Z.
 
 ## Style syntax
 
-Inkwell adds color to Markdown with the Pandoc attribute syntax. Other viewers show the syntax as plain text.
+Printroom adds color to Markdown with the Pandoc attribute syntax. Other viewers show the syntax as plain text.
 
 | Source                              | Result                                   |
 | ----------------------------------- | ---------------------------------------- |
@@ -54,12 +54,12 @@ The app follows the light or dark appearance of the system.
 
 ## Skill for AI agents
 
-`skills/inkwell/SKILL.md` tells an AI agent how to write a Markdown file for Inkwell. It contains the style syntax and the rules for a readable report.
+`skills/printroom/SKILL.md` tells an AI agent how to write a Markdown file for Printroom. It contains the style syntax and the rules for a readable report.
 
 To install the skill for Claude Code, copy the directory:
 
 ```sh
-cp -r skills/inkwell ~/.claude/skills/
+cp -r skills/printroom ~/.claude/skills/
 ```
 
 `docs/example-report.md` is a report that follows the rules of the skill.
@@ -69,25 +69,25 @@ cp -r skills/inkwell ~/.claude/skills/
 1. Install Rust, Node.js, and the Xcode command line tools.
 2. Run `npm install`.
 3. Run `npm run tauri build -- --bundles app`.
-4. Copy `src-tauri/target/release/bundle/macos/Inkwell.app` to `/Applications`.
+4. Copy `src-tauri/target/release/bundle/macos/Printroom.app` to `/Applications`.
 
 ## Open a file
 
 Use one of these methods:
 
 - Select **File > Open** (Command-O).
-- Run `open -a Inkwell file.md`.
+- Run `open -a Printroom file.md`.
 - Drop a file on the window.
-- Run the binary with a path: `Inkwell.app/Contents/MacOS/inkwell file.md`.
+- Run the binary with a path: `Printroom.app/Contents/MacOS/printroom file.md`.
 
-## Make Inkwell the default app for Markdown
+## Make Printroom the default app for Markdown
 
 1. Select a `.md` file in Finder.
 2. Press Command-I.
-3. Select Inkwell in the **Open with** list.
+3. Select Printroom in the **Open with** list.
 4. Click **Change All**.
 
-After this procedure, `open file.md` shows the file in Inkwell.
+After this procedure, `open file.md` shows the file in Printroom.
 
 ## Do the tests
 

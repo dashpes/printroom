@@ -1,13 +1,13 @@
 ---
-name: inkwell
-description: Use when you write a Markdown file that a person will read in the Inkwell app, such as a report, a summary, a plan, a review, or a handoff note. Gives the Inkwell style syntax (color, highlight, size, alert boxes) and the rules that make a report easy to read.
+name: printroom
+description: Use when you write a Markdown file that a person will read in the Printroom app, such as a report, a summary, a plan, a review, or a handoff note. Gives the Printroom style syntax (color, highlight, size, alert boxes) and the rules that make a report easy to read.
 ---
 
-# Write Markdown for Inkwell
+# Write Markdown for Printroom
 
-Inkwell is a desktop app that shows a Markdown file as a report. It adds color, highlight, size, and alert boxes to standard Markdown. Use this skill to write a file that a person can read quickly.
+Printroom is a desktop app that shows a Markdown file as a report. It adds color, highlight, size, and alert boxes to standard Markdown. Use this skill to write a file that a person can read quickly.
 
-Use the style syntax only when the reader has Inkwell. Other viewers show `[text]{.red}` as plain text.
+Use the style syntax only when the reader has Printroom. Other viewers show `[text]{.red}` as plain text.
 
 ## Style syntax
 
@@ -69,7 +69,7 @@ A relative link to a different Markdown file opens that file in the app: `[the d
 On macOS, this command opens the file in the app:
 
 ```sh
-open -a Inkwell report.md
+open -a Printroom report.md
 ```
 
 The view updates when the file changes on the disk. Write the file first, open it, then continue to edit it: the user sees each change.

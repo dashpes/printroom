@@ -1,6 +1,6 @@
-# Inkwell sample {.blue}
+# Printroom sample {.blue}
 
-This file shows each element that Inkwell can show. Open it with `open -a Inkwell sample.md`.
+This file shows each element that Printroom can show. Open it with `open -a Printroom sample.md`.
 
 ## Color and style
 
