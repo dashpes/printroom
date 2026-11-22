@@ -38,8 +38,15 @@ function showError(message) {
 function showTitle() {
   getCurrentWindow().setTitle(current.name);
   document.querySelector("#doc-name").textContent = current.name;
-  document.querySelector("#doc-folder").textContent = current.dir.replace(/^\/Users\/[^/]+/, "~");
+  const folder = document.querySelector("#doc-folder");
+  folder.textContent = current.dir.replace(/^\/Users\/[^/]+/, "~");
+  folder.hidden = false;
 }
+
+document.querySelector("#doc-folder").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(current.dir);
+  showNotice("Copied the folder path");
+});
 
 function showOutline() {
   outline.replaceChildren();
@@ -56,7 +63,7 @@ function showOutline() {
 }
 
 function showFiles() {
-  files.replaceChildren();
+  files.replaceChildren(folderHeading());
   for (const file of current.files) {
     const button = document.createElement("button");
     button.textContent = file.name;
@@ -65,6 +72,14 @@ function showFiles() {
     button.addEventListener("click", () => open(file.path));
     files.append(button);
   }
+}
+
+// The name of the directory that the file list shows.
+function folderHeading() {
+  const heading = document.createElement("h2");
+  heading.textContent = current.dir.split("/").pop() || "/";
+  heading.title = current.dir;
+  return heading;
 }
 
 function sidebarNote(text) {

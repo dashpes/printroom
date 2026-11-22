@@ -158,6 +158,30 @@ button {
   color: var(--secondary);
 }
 
+/* Files: the name of the directory, with a folder symbol. */
+#files h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#files h2::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 11px;
+  background: currentColor;
+  -webkit-mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 11"><path d="M0 2a2 2 0 0 1 2-2h3l1.5 1.500H12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2Z"/></svg>') center / contain no-repeat;
+  mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 11"><path d="M0 2a2 2 0 0 1 2-2h3l1.5 1.500H12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2Z"/></svg>') center / contain no-repeat;
+}
+
 /* Contents: the current section has the accent color. */
 #outline a[aria-current] {
   color: var(--accent);
@@ -211,7 +235,8 @@ body.sidebar-hidden #toolbar {
   line-height: 1.25;
 }
 
-#title span {
+#title > * {
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -221,9 +246,21 @@ body.sidebar-hidden #toolbar {
   font-weight: 700;
 }
 
+/* The folder path. A click copies it. */
 #doc-folder {
+  align-self: flex-start;
+  padding: 0;
   font-size: 11px;
   color: var(--secondary);
+  border-radius: 3px;
+}
+
+#doc-folder:hover {
+  color: var(--text);
+}
+
+#doc-folder:active {
+  color: var(--accent);
 }
 
 .tool {
