@@ -260,6 +260,47 @@ function Table(tbl)
   return spaced(tbl)
 end
 
+-- The task boxes in the pandoc AST, and the boxes that the export shows.
+local TASK_BOX = { ["\u{2612}"] = "\u{2611}", ["\u{2610}"] = "\u{2610}" }
+
+-- Return the box of a task list item, or nil if the item is not a task.
+local function task_box(item)
+  local first = item[1]
+  if first and (first.t == "Plain" or first.t == "Para") then
+    local box = first.content[1]
+    if box and box.t == "Str" then
+      return TASK_BOX[box.text]
+    end
+  end
+  return nil
+end
+
+-- A task list becomes paragraphs with the style "Task Item": the box, a
+-- tab, and the text. The docx writer of pandoc makes the box the bullet
+-- of a Word list. Some programs, for example Quick Look, do not show the
+-- bullets, and the box for a done task has a cross, not a check mark.
+function BulletList(list)
+  for _, item in ipairs(list.content) do
+    if task_box(item) == nil then
+      return nil
+    end
+  end
+  local blocks = pandoc.Blocks({})
+  for _, item in ipairs(list.content) do
+    local box = task_box(item)
+    local text = item[1].content
+    text:remove(1)
+    if text[1] and text[1].t == "Space" then
+      text:remove(1)
+    end
+    text:insert(1, run(box, { rstyle = "TaskBox" }))
+    text:insert(2, pandoc.RawInline("openxml", "<w:r><w:tab/></w:r>"))
+    blocks:insert(with_style("Task Item", { pandoc.Plain(text) }))
+    blocks:extend({ table.unpack(item, 2) })
+  end
+  return blocks
+end
+
 return {
   {
     traverse = "topdown",
@@ -268,5 +309,6 @@ return {
     Div = Div,
     Table = Table,
     BlockQuote = BlockQuote,
+    BulletList = BulletList,
   },
 }

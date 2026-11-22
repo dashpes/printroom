@@ -355,6 +355,27 @@ STYLES = [
       <w:szCs w:val="{SMALL}"/>
     </w:rPr>
   </w:style>""",
+    # The box of a task list item. Menlo has the two boxes as text glyphs.
+    # Without the font, Word on a Mac shows the check box as an emoji.
+    f"""
+  <w:style w:type="character" w:customStyle="1" w:styleId="TaskBox">
+    <w:name w:val="Task Box"/>
+    <w:basedOn w:val="DefaultParagraphFont"/>
+    <w:rPr>
+      {fonts(MONO)}
+    </w:rPr>
+  </w:style>""",
+    # A task list item: the box, a tab, and the text. The hanging indent
+    # aligns a second line with the text.
+    """
+  <w:style w:type="paragraph" w:customStyle="1" w:styleId="TaskItem">
+    <w:name w:val="Task Item"/>
+    <w:basedOn w:val="Compact"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:ind w:left="340" w:hanging="340"/>
+    </w:pPr>
+  </w:style>""",
     # An empty paragraph after a table or an alert. Word has no space after
     # a table, and CSS has 1em.
     f"""

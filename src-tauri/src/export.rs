@@ -283,6 +283,33 @@ mod tests {
     }
 
     #[test]
+    fn task_list_keeps_the_boxes() {
+        let Some(xml) = document_xml("tasks", "- [x] Done\n- [ ] Open\n") else {
+            return;
+        };
+        let item = |box_char: &str, text: &str| {
+            format!(
+                r#"<w:pStyle w:val="TaskItem" /></w:pPr><w:r><w:rPr><w:rStyle w:val="TaskBox"/></w:rPr><w:t xml:space="preserve">{box_char}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t xml:space="preserve">{text}<"#
+            )
+        };
+        assert!(xml.contains(&item("\u{2611}", "Done")), "{xml}");
+        assert!(xml.contains(&item("\u{2610}", "Open")), "{xml}");
+        assert!(
+            !xml.contains("w:numPr"),
+            "a task list is not a Word list: {xml}"
+        );
+    }
+
+    #[test]
+    fn list_with_a_plain_item_stays_a_list() {
+        let Some(xml) = document_xml("mixed", "- [x] Done\n- Plain\n") else {
+            return;
+        };
+        assert!(xml.contains("w:numPr"), "{xml}");
+        assert!(!xml.contains("TaskItem"), "{xml}");
+    }
+
+    #[test]
     fn export_uses_the_reference_styles() {
         let Some(docx) = export("styles", "# Title\n") else {
             return;
