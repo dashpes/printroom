@@ -1,3 +1,4 @@
+mod menu;
 mod render;
 
 use std::path::{Path, PathBuf};
@@ -137,6 +138,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .setup(|app| {
+            app.set_menu(menu::build(app.handle())?)?;
+            app.on_menu_event(|app, event| {
+                let _ = app.emit("menu", event.id().as_ref());
+            });
             // `mdview <file>` from a terminal.
             if let Some(argument) = std::env::args().nth(1) {
                 show_file(app.handle(), PathBuf::from(argument));

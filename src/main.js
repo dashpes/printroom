@@ -173,11 +173,12 @@ for (const control of document.querySelectorAll("[data-setting]")) {
 systemDark.addEventListener("change", () => applySetting("theme", setting("theme")));
 
 // Text size
+const defaultFontSize = 17;
 const smallestFont = 13;
 const largestFont = 24;
 
 function fontSize() {
-  return Number(localStorage.getItem("fontSize")) || 17;
+  return Number(localStorage.getItem("fontSize")) || defaultFontSize;
 }
 
 function setFontSize(size) {
@@ -198,10 +199,12 @@ function setSidebarHidden(hidden) {
   localStorage.setItem("sidebarHidden", hidden ? "yes" : "");
 }
 
-setSidebarHidden(Boolean(localStorage.getItem("sidebarHidden")));
-document.querySelector("#toggle-sidebar").addEventListener("click", () => {
+function toggleSidebar() {
   setSidebarHidden(!document.body.classList.contains("sidebar-hidden"));
-});
+}
+
+setSidebarHidden(Boolean(localStorage.getItem("sidebarHidden")));
+document.querySelector("#toggle-sidebar").addEventListener("click", toggleSidebar);
 
 // Popovers. A toolbar button names its popover in `data-popover`.
 function closePopovers() {
@@ -229,10 +232,22 @@ document.addEventListener("keydown", (event) => {
 });
 
 // Export
-document.querySelector("#export-pdf").addEventListener("click", () => {
+function print() {
   closePopovers();
   invoke("print");
-});
+}
+
+document.querySelector("#export-pdf").addEventListener("click", print);
+
+// Menu bar commands. menu.rs gives each menu item one of these ids.
+const menuCommands = {
+  print,
+  "toggle-sidebar": toggleSidebar,
+  "text-actual": () => setFontSize(defaultFontSize),
+  "text-bigger": () => setFontSize(fontSize() + 1),
+  "text-smaller": () => setFontSize(fontSize() - 1),
+};
+listen("menu", (event) => menuCommands[event.payload]?.());
 
 // Events from the Rust side and from the window.
 let reloadTimer = null;
