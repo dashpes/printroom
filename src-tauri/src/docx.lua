@@ -53,6 +53,9 @@ local NAMED = {
   brown = "A52A2A",
 }
 
+-- The fill of ==highlight==: --mark in src/styles.css.
+local MARK = "FFE58A"
+
 -- The theme color of each alert type, as in src/styles.css.
 local ALERT = {
   note = "blue",
@@ -98,6 +101,18 @@ local function color_style(attr)
   return style
 end
 
+-- Return the run style of a span, or nil if the span has no style.
+-- A ==highlight== span has the fill of --mark. The docx writer of pandoc
+-- uses the yellow of the Word highlighter, which is much brighter.
+local function span_style(attr)
+  local style = color_style(attr)
+  if attr.classes:includes("mark") then
+    style = style or {}
+    style.fill = MARK
+  end
+  return style
+end
+
 local function with(style, changes)
   local copy = {}
   for key, value in pairs(style) do
@@ -117,8 +132,8 @@ end
 -- OpenXML schema requires.
 local function run(text, style)
   local properties = {}
-  if style.code then
-    table.insert(properties, '<w:rStyle w:val="VerbatimChar"/>')
+  if style.rstyle then
+    table.insert(properties, '<w:rStyle w:val="' .. style.rstyle .. '"/>')
   end
   if style.bold then
     table.insert(properties, "<w:b/>")
@@ -131,9 +146,6 @@ local function run(text, style)
   end
   if style.color then
     table.insert(properties, '<w:color w:val="' .. style.color .. '"/>')
-  end
-  if style.highlight then
-    table.insert(properties, '<w:highlight w:val="yellow"/>')
   end
   if style.fill then
     table.insert(properties, '<w:shd w:val="clear" w:color="auto" w:fill="' .. style.fill .. '"/>')
@@ -156,7 +168,7 @@ local function styled(inlines, style)
     elseif kind == "LineBreak" then
       result:insert(pandoc.RawInline("openxml", "<w:r><w:br/></w:r>"))
     elseif kind == "Code" then
-      result:insert(run(inline.text, with(style, { code = true })))
+      result:insert(run(inline.text, with(style, { rstyle = "VerbatimChar" })))
     elseif kind == "Strong" then
       result:extend(styled(inline.content, with(style, { bold = true })))
     elseif kind == "Emph" then
@@ -172,11 +184,7 @@ local function styled(inlines, style)
       result:extend(styled(inline.content, style))
       result:insert(run(close, style))
     elseif kind == "Span" then
-      local inner = with(style, color_style(inline.attr) or {})
-      if inline.classes:includes("mark") then
-        inner.highlight = true
-      end
-      result:extend(styled(inline.content, inner))
+      result:extend(styled(inline.content, with(style, span_style(inline.attr) or {})))
     else
       result:insert(inline)
     end
@@ -188,7 +196,7 @@ end
 -- span then gets the color of the outer span too.
 
 function Span(span)
-  local style = color_style(span.attr)
+  local style = span_style(span.attr)
   if style then
     return styled(span.content, style), false
   end
@@ -202,18 +210,120 @@ function Header(header)
   end
 end
 
+-- Give the blocks a paragraph style of the reference document.
+local function with_style(name, blocks)
+  return pandoc.Div(blocks, pandoc.Attr("", {}, { ["custom-style"] = name }))
+end
+
+-- Return the block and an empty paragraph after it. Word has no space after
+-- a table, so the style "Table Space" gives the space.
+local function spaced(block)
+  return pandoc.Blocks({ block, with_style("Table Space", { pandoc.Para({ pandoc.Str("") }) }) })
+end
+
+-- Return the blocks in a table with one cell, and the space after it.
+-- The table style of the reference document gives the box: the rule, the
+-- fill, and the padding. A paragraph border cannot hold a list, because
+-- the indent of a list item moves its border. pandoc writes the
+-- custom-style of a table as the style ID, so the name has no space.
+local function boxed(blocks, table_style)
+  local box = pandoc.utils.from_simple_table(
+    pandoc.SimpleTable({}, { pandoc.AlignDefault }, { 1 }, {}, { { blocks } })
+  )
+  box.attr = pandoc.Attr("", {}, { ["custom-style"] = table_style })
+  return spaced(box)
+end
+
 -- An alert is a Div with the alert type as its class. Its first child is a
--- Div with the class "title". Show the title in bold in the alert color.
+-- Div with the class "title". The alert becomes a box with the table style
+-- AlertNote, AlertTip, and so on.
+-- The title goes at the start of the first paragraph, with a line break,
+-- so that no paragraph space comes between the title and the text.
 function Div(div)
-  local theme = ALERT[div.classes[1] or ""]
+  local class = div.classes[1] or ""
   local title = div.content[1]
-  if theme and title and title.t == "Div" and title.classes:includes("title") then
-    local text = pandoc.utils.stringify(title)
-    title.content = { pandoc.Para({ run(text, { color = THEME[theme], bold = true }) }) }
-    return div
+  if not (ALERT[class] and title and title.t == "Div" and title.classes:includes("title")) then
+    return nil
   end
+  local text = pandoc.utils.stringify(title)
+  local heading = run(text, { color = THEME[ALERT[class]], rstyle = "AlertTitle" })
+  local body = pandoc.Blocks({ table.unpack(div.content, 2) })
+  local first = body[1]
+  if first and (first.t == "Para" or first.t == "Plain") then
+    first.content:insert(1, heading)
+    first.content:insert(2, pandoc.RawInline("openxml", "<w:r><w:br/></w:r>"))
+  else
+    body:insert(1, pandoc.Para({ heading }))
+  end
+  return boxed(body, "Alert" .. class:sub(1, 1):upper() .. class:sub(2))
+end
+
+-- A block quote becomes a box with the table style BlockQuote: a gray rule
+-- and gray text.
+function BlockQuote(quote)
+  return boxed(quote.content, "BlockQuote")
+end
+
+function Table(tbl)
+  return spaced(tbl)
+end
+
+-- The task boxes in the pandoc AST, and the boxes that the export shows.
+local TASK_BOX = { ["\u{2612}"] = "\u{2611}", ["\u{2610}"] = "\u{2610}" }
+
+-- Return the box of a task list item, or nil if the item is not a task.
+local function task_box(item)
+  local first = item[1]
+  if first and (first.t == "Plain" or first.t == "Para") then
+    local box = first.content[1]
+    if box and box.t == "Str" then
+      return TASK_BOX[box.text]
+    end
+  end
+  return nil
+end
+
+-- A task list becomes paragraphs with the style "Task Item": the box, a
+-- tab, and the text. The docx writer of pandoc makes the box the bullet
+-- of a Word list. Some programs, for example Quick Look, do not show the
+-- bullets, and the box for a done task has a cross, not a check mark.
+function BulletList(list)
+  for _, item in ipairs(list.content) do
+    if task_box(item) == nil then
+      return nil
+    end
+  end
+  local blocks = pandoc.Blocks({})
+  for _, item in ipairs(list.content) do
+    local box = task_box(item)
+    local text = item[1].content
+    text:remove(1)
+    if text[1] and text[1].t == "Space" then
+      text:remove(1)
+    end
+    text:insert(1, run(box, { rstyle = "TaskBox" }))
+    text:insert(2, pandoc.RawInline("openxml", "<w:r><w:tab/></w:r>"))
+    blocks:insert(with_style("Task Item", { pandoc.Plain(text) }))
+    blocks:extend({ table.unpack(item, 2) })
+  end
+  return blocks
+end
+
+-- A horizontal rule becomes an empty paragraph with the style
+-- "Horizontal Rule", which has a thin gray line.
+function HorizontalRule()
+  return with_style("Horizontal Rule", { pandoc.Para({ pandoc.Str("") }) })
 end
 
 return {
-  { traverse = "topdown", Span = Span, Header = Header, Div = Div },
+  {
+    traverse = "topdown",
+    Span = Span,
+    Header = Header,
+    Div = Div,
+    Table = Table,
+    BlockQuote = BlockQuote,
+    BulletList = BulletList,
+    HorizontalRule = HorizontalRule,
+  },
 }

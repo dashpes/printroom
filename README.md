@@ -8,7 +8,7 @@ mdview is a desktop app that shows a Markdown file as a report. The core is Rust
 - The sidebar shows an outline of the headings and the Markdown files in the same directory.
 - The view updates when the file changes on the disk. The position in the document stays the same.
 - A link to a different Markdown file opens that file in the window.
-- The export button saves the document as a PDF or as a Word file. The style colors stay in the two formats.
+- The export button saves the document as a PDF or as a Word file. The Word file keeps the fonts, the colors, the alert boxes, and the task boxes of the app.
 - The **Aa** button sets the text size, the font, and the light or dark appearance.
 - Each command is also in the menu bar with a keyboard shortcut.
 
