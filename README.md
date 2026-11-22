@@ -2,6 +2,8 @@
 
 mdview is a desktop app that shows a Markdown file as a report. The core is Rust. The window is a Tauri webview.
 
+![A report in mdview, with a status label, an alert box, and a table with colored results](docs/screenshots/view.png)
+
 ## Functions
 
 - The app shows headings, tables, task lists, footnotes, and code blocks with report typography.
@@ -26,6 +28,8 @@ The source has line numbers. The source and the result scroll together, line for
 
 The app saves each change to the file. Undo is Command-Z.
 
+![The edit mode: the Markdown source with line numbers beside the result](docs/screenshots/edit.png)
+
 ## Style syntax
 
 mdview adds color to Markdown with the Pandoc attribute syntax. Other viewers show the syntax as plain text.
@@ -43,6 +47,22 @@ mdview adds color to Markdown with the Pandoc attribute syntax. Other viewers sh
 The theme colors are `red`, `orange`, `yellow`, `green`, `blue`, `purple`, and `gray`. Each theme color has a `bg-` class. The alert types are `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION`.
 
 Raw HTML in a document is not shown. See `sample.md` for an example of each element.
+
+The app follows the light or dark appearance of the system.
+
+![The same report in the dark appearance](docs/screenshots/dark.png)
+
+## Skill for AI agents
+
+`skills/mdview/SKILL.md` tells an AI agent how to write a Markdown file for mdview. It contains the style syntax and the rules for a readable report.
+
+To install the skill for Claude Code, copy the directory:
+
+```sh
+cp -r skills/mdview ~/.claude/skills/
+```
+
+`docs/example-report.md` is a report that follows the rules of the skill.
 
 ## Build the app
 

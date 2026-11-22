@@ -263,6 +263,14 @@ mod tests {
     }
 
     #[test]
+    fn span_that_contains_code() {
+        assert_eq!(
+            render("[**3 failures** in `auth`]{.red}"),
+            "<p><span class=\"red\"><strong>3 failures</strong> in <code>auth</code></span></p>\n"
+        );
+    }
+
+    #[test]
     fn two_spans_in_one_paragraph() {
         assert_eq!(
             render("[a]{.red} and [b]{.green}"),
