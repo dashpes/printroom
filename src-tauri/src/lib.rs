@@ -22,6 +22,8 @@ struct Document {
     path: String,
     dir: String,
     name: String,
+    /// The Markdown source. The editor shows it.
+    markdown: String,
     html: String,
     /// The Markdown files in the same directory.
     files: Vec<FileEntry>,
@@ -63,11 +65,32 @@ fn open_document(
 
     Ok(Document {
         html: render::render(&markdown),
+        markdown,
         name: file_name(&path),
         files: markdown_files(&dir),
         dir: path_string(&dir),
         path: path_string(&path),
     })
+}
+
+/// Convert the text of the editor to HTML, for the preview.
+#[tauri::command]
+fn render_markdown(markdown: String) -> String {
+    render::render_with_source_lines(&markdown)
+}
+
+/// Write the text of the editor to a Markdown file.
+///
+/// The front end gives the path, because the text belongs to the file that
+/// the editor loaded. That file is not always the current file: a different
+/// file can open while a save waits.
+#[tauri::command]
+fn save_document(path: String, markdown: String) -> Result<(), String> {
+    let path = Path::new(&path);
+    if !is_markdown(path) {
+        return Err(format!("{} is not a Markdown file.", path.display()));
+    }
+    std::fs::write(path, markdown).map_err(|e| format!("Cannot save {}: {e}", path.display()))
 }
 
 /// Show a dialog where the user selects a Markdown file, then show that file.
@@ -171,6 +194,8 @@ pub fn run() {
             current_file,
             open_document,
             print,
+            render_markdown,
+            save_document,
             export::export_docx
         ])
         .build(tauri::generate_context!())

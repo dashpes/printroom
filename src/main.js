@@ -1,3 +1,6 @@
+import { blockEdit, continueListEdit, lineStyles, linesEdit, wrapEdit } from "./format.js";
+import { mapPosition, scrollPoints } from "./scrollmap.js";
+
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const { openUrl } = window.__TAURI__.opener;
@@ -8,13 +11,15 @@ const main = document.querySelector("#main");
 const doc = document.querySelector("#doc");
 const outline = document.querySelector("#outline");
 const files = document.querySelector("#files");
+const editor = document.querySelector("#editor");
 
 // The document that the window shows. `open_document` in lib.rs gives its fields.
 let current = null;
 
 async function open(path) {
   const sameFile = current && current.path === path;
-  const scrollTop = main.scrollTop;
+  // The text in the editor belongs to the file that is open now. Save it first.
+  if (!sameFile) await saveNow();
   try {
     current = await invoke("open_document", { path });
   } catch (error) {
@@ -22,12 +27,28 @@ async function open(path) {
     return;
   }
   document.body.dataset.state = "document";
-  doc.innerHTML = current.html;
-  // A reload of the same file keeps the position. A different file starts at the top.
-  main.scrollTop = sameFile ? scrollTop : 0;
   showTitle();
-  showOutline();
   showFiles();
+
+  if (isEditing() && sameFile) {
+    // The editor has the newest text. Take the text from the disk only when
+    // a different program changed the file, and no edit waits for a save.
+    if (saveTimer !== null || current.markdown === editor.value) return;
+  }
+  showDocument(current.html, sameFile);
+  if (isEditing()) {
+    loadEditor();
+    showPreview();
+  }
+}
+
+// A reload of the same file keeps the position. A different file starts at the top.
+function showDocument(html, keepPosition) {
+  const scrollTop = main.scrollTop;
+  doc.innerHTML = html;
+  main.scrollTop = keepPosition ? scrollTop : 0;
+  scrollMap = null;
+  showOutline();
 }
 
 function showError(message) {
@@ -283,6 +304,8 @@ document.querySelector("#open-file").addEventListener("click", chooseFile);
 const menuCommands = {
   print,
   open: chooseFile,
+  save: saveNow,
+  "toggle-edit": () => setMode(isEditing() ? "view" : "edit"),
   "export-docx": exportDocx,
   "toggle-sidebar": toggleSidebar,
   "text-actual": () => setFontSize(defaultFontSize),
@@ -290,6 +313,296 @@ const menuCommands = {
   "text-smaller": () => setFontSize(fontSize() - 1),
 };
 listen("menu", (event) => menuCommands[event.payload]?.());
+
+// Edit mode. The editor shows the Markdown source, and the preview beside
+// it shows the result. The app saves each change, as macOS documents do.
+let editorPath = null; // The file that the text in the editor belongs to.
+let previewTimer = null;
+let saveTimer = null;
+
+function isEditing() {
+  return document.body.dataset.mode === "edit";
+}
+
+function loadEditor() {
+  editor.value = current.markdown;
+  editorPath = current.path;
+  editorLinesChanged();
+}
+
+async function setMode(mode) {
+  if (mode === "edit" && !current) return;
+  if (mode === "view") await saveNow();
+  document.body.dataset.mode = mode;
+  for (const button of document.querySelectorAll("#mode button")) {
+    button.setAttribute("aria-pressed", button.dataset.mode === mode);
+  }
+  if (mode === "edit") {
+    loadEditor();
+    showPreview();
+    editor.focus();
+  }
+}
+
+// Show the result of the text in the editor. This HTML has the source
+// lines that the scroll map uses; the HTML of the view mode does not.
+async function showPreview() {
+  showDocument(await invoke("render_markdown", { markdown: editor.value }), true);
+  scrollTogether(editor, main);
+}
+
+async function saveNow() {
+  if (saveTimer === null) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  try {
+    await invoke("save_document", { path: editorPath, markdown: editor.value });
+  } catch (error) {
+    showNotice(String(error));
+  }
+}
+
+editor.addEventListener("input", () => {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(showPreview, 150);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 500);
+});
+window.addEventListener("blur", saveNow);
+
+document.querySelector("#mode").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (button) setMode(button.dataset.mode);
+});
+
+// Replace text through the browser's own edit command, so that Undo works.
+function applyEdit(edit) {
+  editor.focus();
+  editor.setSelectionRange(edit.from, edit.to);
+  document.execCommand(edit.insert ? "insertText" : "delete", false, edit.insert);
+  editor.setSelectionRange(...edit.select);
+}
+
+function wrap(before, after) {
+  applyEdit(wrapEdit(editor.value, editor.selectionStart, editor.selectionEnd, before, after));
+}
+
+function styleLines(style) {
+  applyEdit(linesEdit(editor.value, editor.selectionStart, editor.selectionEnd, lineStyles[style]));
+}
+
+function insertBlock(before, after, placeholder) {
+  applyEdit(blockEdit(editor.value, editor.selectionStart, editor.selectionEnd, before, after, placeholder));
+}
+
+function insertLink() {
+  const address = "https://";
+  const edit = wrapEdit(editor.value, editor.selectionStart, editor.selectionEnd, "[", `](${address})`);
+  // With link text selected, the next thing to type is the address.
+  const [start, end] = edit.select;
+  if (end > start) edit.select = [end + 2, end + 2 + address.length];
+  applyEdit(edit);
+}
+
+// The buttons of the format bar, by their `data-command`.
+const formatCommands = {
+  bold: () => wrap("**", "**"),
+  italic: () => wrap("*", "*"),
+  strike: () => wrap("~~", "~~"),
+  highlight: () => wrap("==", "=="),
+  code: () => wrap("`", "`"),
+  link: insertLink,
+  bullet: () => styleLines("bullet"),
+  numbered: () => styleLines("numbered"),
+  task: () => styleLines("task"),
+  quote: () => styleLines("quote"),
+  codeBlock: () => insertBlock("```\n", "\n```", "code"),
+  table: () => insertBlock("| Column 1 | Column 2 |\n| --- | --- |\n| ", " |  |", "Cell"),
+  rule: () => insertBlock("---", "", ""),
+};
+
+// The menus of the format bar, by their `data-menu`. Each gets the selected value.
+const formatMenus = {
+  style: styleLines,
+  color: (color) => wrap("[", `]{.${color}}`),
+  size: (size) => wrap("[", `]{.${size}}`),
+  alert: (type) => insertBlock(`> [!${type}]\n> `, "", "Text"),
+};
+
+const formatBar = document.querySelector("#format-bar");
+formatBar.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (button) formatCommands[button.dataset.command]();
+});
+formatBar.addEventListener("change", (event) => {
+  const menu = event.target;
+  formatMenus[menu.dataset.menu](menu.value);
+  // A menu is a list of commands. It goes back to its title after each one.
+  menu.selectedIndex = 0;
+});
+
+const editorShortcuts = { b: "bold", i: "italic", k: "link" };
+editor.addEventListener("keydown", (event) => {
+  if (event.metaKey && editorShortcuts[event.key]) {
+    event.preventDefault();
+    formatCommands[editorShortcuts[event.key]]();
+  } else if (event.key === "Tab") {
+    event.preventDefault();
+    document.execCommand("insertText", false, "  ");
+  } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    const edit = continueListEdit(editor.value, editor.selectionStart, editor.selectionEnd);
+    if (edit) {
+      event.preventDefault();
+      applyEdit(edit);
+    }
+  }
+});
+
+// The editor and the preview scroll together, line for line. The map
+// between the two is a list of points (see scrollmap.js). Each point is a
+// source line: its position in the editor, and the position of its element
+// in the preview.
+let scrollMap = null; // Made when a pane scrolls. Set to null when a size or the text changes.
+let scrollFollower = null; // The pane that this code moved, so that its scroll event does not move the first pane back.
+
+// A copy of the editor text that the page can measure. A textarea cannot
+// tell where a line is when long lines wrap. The copy has one element for
+// each source line, with the same font and width, so each element is where
+// the line is in the editor.
+const editorMirror = document.createElement("div");
+editorMirror.id = "editor-mirror";
+editorMirror.setAttribute("aria-hidden", "true");
+document.querySelector("#workspace").append(editorMirror);
+
+const lineNumbers = document.createElement("div");
+lineNumbers.id = "line-numbers";
+lineNumbers.setAttribute("aria-hidden", "true");
+lineNumbers.append(document.createElement("div"));
+document.querySelector("#workspace").append(lineNumbers);
+
+// The position and the height of each source line in the editor.
+let editorLines = null; // Measured when necessary. Set to null when the width or the text changes.
+
+function measureEditorLines() {
+  if (editorLines) return editorLines;
+  editorMirror.style.width = editor.clientWidth + "px";
+  editorMirror.replaceChildren(
+    ...editor.value.split("\n").map((line) => {
+      const element = document.createElement("div");
+      // An element with no text has no height.
+      element.textContent = line || " ";
+      return element;
+    }),
+  );
+  // offsetTop and offsetHeight are whole numbers. The line height is not, and
+  // the error of each line adds up in the line numbers. The rectangles are exact.
+  const mirrorTop = editorMirror.getBoundingClientRect().top;
+  editorLines = [...editorMirror.children].map((element) => {
+    const bounds = element.getBoundingClientRect();
+    return { top: bounds.top - mirrorTop, height: bounds.height };
+  });
+  return editorLines;
+}
+
+// Each number has the height of its line, so that the number of the next
+// line is level with that line when a long line wraps.
+function showLineNumbers() {
+  if (!isEditing()) return;
+  const numbers = measureEditorLines().map((line, index) => {
+    const number = document.createElement("div");
+    number.textContent = index + 1;
+    number.style.height = line.height + "px";
+    return number;
+  });
+  lineNumbers.firstChild.replaceChildren(...numbers);
+  moveLineNumbers();
+}
+
+function moveLineNumbers() {
+  lineNumbers.firstChild.style.transform = `translateY(${-editor.scrollTop}px)`;
+}
+
+function makeScrollMap() {
+  const lines = measureEditorLines();
+  const previewTop = main.getBoundingClientRect().top - main.scrollTop;
+  const points = [];
+  for (const element of doc.querySelectorAll("[data-sourcepos]")) {
+    // Footnotes are at the end of the preview, not where they are in the source.
+    if (element.closest(".footnotes")) continue;
+    const line = parseInt(element.dataset.sourcepos, 10);
+    if (!lines[line - 1]) continue;
+    points.push([lines[line - 1].top, element.getBoundingClientRect().top - previewTop]);
+  }
+  const ends = [editor.scrollHeight - editor.clientHeight, main.scrollHeight - main.clientHeight];
+  return scrollPoints(points, ends);
+}
+
+function scrollTogether(leader, follower) {
+  if (!isEditing()) return;
+  if (scrollFollower === leader) {
+    scrollFollower = null;
+    return;
+  }
+  scrollMap ??= makeScrollMap();
+  const from = leader === editor ? 0 : 1;
+  const target = Math.round(mapPosition(scrollMap, leader.scrollTop, from, 1 - from));
+  if (target === Math.round(follower.scrollTop)) return;
+  scrollFollower = follower;
+  follower.scrollTop = target;
+}
+
+editor.addEventListener(
+  "scroll",
+  () => {
+    moveLineNumbers();
+    scrollTogether(editor, main);
+  },
+  { passive: true },
+);
+main.addEventListener("scroll", () => scrollTogether(main, editor), { passive: true });
+
+// A new width or new text moves the lines of the editor. The measurements
+// and the map are not correct after it.
+function editorLinesChanged() {
+  editorLines = null;
+  scrollMap = null;
+  showLineNumbers();
+}
+
+new ResizeObserver(editorLinesChanged).observe(editor);
+new ResizeObserver(() => (scrollMap = null)).observe(doc);
+editor.addEventListener("input", editorLinesChanged);
+
+// The splitter sets the share of the width that the editor gets.
+const splitter = document.querySelector("#splitter");
+const workspace = document.querySelector("#workspace");
+
+function setEditorShare(percent) {
+  const clamped = Math.min(80, Math.max(20, percent));
+  workspace.style.setProperty("--editor-share", clamped + "%");
+  localStorage.setItem("editorShare", clamped);
+}
+
+function editorShare() {
+  return Number(localStorage.getItem("editorShare")) || 50;
+}
+
+setEditorShare(editorShare());
+splitter.addEventListener("pointerdown", (event) => {
+  splitter.setPointerCapture(event.pointerId);
+  splitter.classList.add("dragging");
+});
+splitter.addEventListener("pointermove", (event) => {
+  if (!splitter.hasPointerCapture(event.pointerId)) return;
+  const bounds = workspace.getBoundingClientRect();
+  setEditorShare(((event.clientX - bounds.left) / bounds.width) * 100);
+});
+splitter.addEventListener("pointerup", () => splitter.classList.remove("dragging"));
+splitter.addEventListener("dblclick", () => setEditorShare(50));
+splitter.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowLeft") setEditorShare(editorShare() - 2);
+  if (event.key === "ArrowRight") setEditorShare(editorShare() + 2);
+});
 
 // Events from the Rust side and from the window.
 let reloadTimer = null;

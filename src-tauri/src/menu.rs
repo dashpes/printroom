@@ -27,6 +27,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
     let file = SubmenuBuilder::new(app, "File")
         .item(&item("open", "Open…", "CmdOrCtrl+O")?)
+        .item(&item("save", "Save", "CmdOrCtrl+S")?)
         .separator()
         .item(&item("export-docx", "Export as Word…", "CmdOrCtrl+Shift+E")?)
         .item(&item("print", "Print…", "CmdOrCtrl+P")?)
@@ -35,11 +36,17 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .build()?;
 
     let edit = SubmenuBuilder::new(app, "Edit")
+        .undo()
+        .redo()
+        .separator()
+        .cut()
         .copy()
+        .paste()
         .select_all()
         .build()?;
 
     let view = SubmenuBuilder::new(app, "View")
+        .item(&item("toggle-edit", "View or Edit", "CmdOrCtrl+E")?)
         .item(&item("toggle-sidebar", "Show or Hide Sidebar", "Ctrl+Cmd+S")?)
         .separator()
         .item(&item("text-actual", "Actual Size", "CmdOrCtrl+0")?)

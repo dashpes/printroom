@@ -15,7 +15,21 @@ use comrak::{Arena, Node, Options, format_html, parse_document};
 
 /// Convert Markdown source to an HTML fragment.
 pub fn render(markdown: &str) -> String {
-    let options = options();
+    render_with(markdown, options())
+}
+
+/// Convert Markdown source to an HTML fragment for the preview of the editor.
+///
+/// Each element has a `data-sourcepos` attribute with its lines in the
+/// source. The front end uses the lines to scroll the editor and the
+/// preview together.
+pub fn render_with_source_lines(markdown: &str) -> String {
+    let mut options = options();
+    options.render.sourcepos = true;
+    render_with(markdown, options)
+}
+
+fn render_with(markdown: &str, options: Options) -> String {
     let arena = Arena::new();
     let root = parse_document(&arena, markdown, &options);
 
@@ -291,6 +305,14 @@ mod tests {
         let html = render("<script>alert(1)</script>\n\nText <b onclick=\"x()\">b</b>");
         assert!(!html.contains("<script"), "{html}");
         assert!(!html.contains("<b onclick"), "{html}");
+    }
+
+    #[test]
+    fn source_lines_are_on_each_block() {
+        let html = super::render_with_source_lines("one\n\n- two\n- three");
+        assert!(html.contains("<p data-sourcepos=\"1:1-1:3\">one</p>"), "{html}");
+        assert!(html.contains("<li data-sourcepos=\"4:1-4:7\">"), "{html}");
+        assert!(!render("one").contains("data-sourcepos"));
     }
 
     #[test]

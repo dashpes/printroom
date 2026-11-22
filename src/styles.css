@@ -307,6 +307,196 @@ body.sidebar-hidden #toolbar {
   z-index: 2;
 }
 
+#mode {
+  flex: none;
+  margin-right: 8px;
+}
+
+/* Edit mode: the format bar, then the editor beside the preview. */
+
+#format-bar,
+#editor {
+  display: none;
+}
+
+body[data-mode="edit"] #format-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--separator);
+  border-bottom: 1px solid var(--separator);
+  background: var(--sidebar);
+}
+
+#format-bar button {
+  width: 28px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  font-size: 14px;
+}
+
+#format-bar button:hover {
+  background: var(--fill);
+}
+
+#format-bar button:active {
+  background: var(--fill-strong);
+}
+
+#format-bar svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#format-bar svg .dot {
+  stroke-width: 2.6;
+}
+
+#format-bar i {
+  font-family: ui-serif, Georgia, serif;
+}
+
+#format-bar mark {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--mark);
+  color: inherit;
+}
+
+#format-bar select {
+  width: 76px;
+  height: 24px;
+  margin: 0 2px;
+  font: inherit;
+}
+
+#format-bar select[data-menu="style"] {
+  width: 100px;
+}
+
+#format-bar .divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--separator);
+}
+
+#workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+
+body[data-mode="edit"] #editor {
+  display: block;
+  /* main.js sets --editor-share when the user moves the splitter. */
+  flex: 0 0 var(--editor-share, 50%);
+  min-width: 0;
+  padding: 20px 24px 80px 56px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: var(--page);
+  color: var(--text);
+  font: 13px/1.65 ui-monospace, "SF Mono", Menlo, monospace;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+  tab-size: 2;
+}
+
+/* The measured copy of the editor text. It has the font, the padding, and
+   the line wrap of the editor, and nobody sees it. main.js sets its width. */
+#editor-mirror {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  padding: 20px 24px 80px 56px;
+  font: 13px/1.65 ui-monospace, "SF Mono", Menlo, monospace;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+/* The line numbers are above the left padding of the editor. main.js gives
+   each number the height of its line, and moves the list with the editor. */
+#line-numbers {
+  display: none;
+}
+
+body[data-mode="edit"] #line-numbers {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44px;
+  overflow: hidden;
+  pointer-events: none;
+  padding-top: 20px;
+  text-align: right;
+  color: var(--secondary);
+  opacity: 0.7;
+  font: 11px ui-monospace, "SF Mono", Menlo, monospace;
+  /* The line height of the editor, so that a number is level with its text. */
+  line-height: calc(13px * 1.65);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The splitter is a line between the editor and the preview. The area that
+   takes the pointer is wider than the line. */
+#splitter {
+  display: none;
+}
+
+body[data-mode="edit"] #splitter {
+  display: block;
+  flex: none;
+  position: relative;
+  width: 1px;
+  background: var(--separator);
+  cursor: col-resize;
+}
+
+#splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 11px;
+}
+
+#splitter:hover,
+#splitter.dragging,
+#splitter:focus-visible {
+  background: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+/* The preview has less space beside the editor. */
+body[data-mode="edit"] #main {
+  flex: 1 1 0;
+}
+
+body[data-mode="edit"] #doc {
+  padding: 20px 28px 80px;
+}
+
 /* Segmented control and stepper */
 
 .segmented,
@@ -413,6 +603,7 @@ body.sidebar-hidden #toolbar {
 
 #main {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
   position: relative;
 }
@@ -668,6 +859,9 @@ body[data-state="error"] #error { display: block; }
 #doc .purple { color: var(--purple); }
 #doc .gray { color: var(--gray); }
 
+#doc .small { font-size: 0.85em; }
+#doc .large { font-size: 1.3em; }
+
 #doc [class*="bg-"] {
   padding: 0.05em 0.35em;
   border-radius: 5px;
@@ -693,7 +887,8 @@ body[data-state="error"] #error { display: block; }
 
 @media print {
   body { display: block; height: auto; overflow: visible; }
-  #sidebar, #toolbar, #toggle-sidebar, #notice, .popover { display: none; }
+  #sidebar, #toolbar, #toggle-sidebar, #notice, #format-bar, #editor, #editor-mirror, #line-numbers, #splitter, .popover { display: none !important; }
+  #workspace { display: block; }
   #content { display: block; height: auto; }
   #main { overflow: visible; }
   #doc { max-width: none; padding: 0; }

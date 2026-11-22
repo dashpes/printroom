@@ -32,6 +32,10 @@
           <span id="doc-name" data-tauri-drag-region>mdview</span>
           <button id="doc-folder" title="Copy the folder path" hidden></button>
         </div>
+        <div id="mode" class="segmented" role="group" aria-label="Mode">
+          <button data-mode="view" aria-pressed="true">View</button>
+          <button data-mode="edit" aria-pressed="false">Edit</button>
+        </div>
         <button class="tool" data-popover="reading-popover" title="Text and appearance" aria-label="Text and appearance" aria-haspopup="true">
           <span class="glyph" aria-hidden="true">Aa</span>
         </button>
@@ -42,6 +46,78 @@
         </button>
       </header>
 
+      <!-- The format bar shows in the edit mode. Each control writes Markdown markers into the editor. -->
+      <div id="format-bar" role="toolbar" aria-label="Format">
+        <select data-menu="style" title="Paragraph style" aria-label="Paragraph style">
+          <option value="">Style</option>
+          <option value="body">Body</option>
+          <option value="title">Title</option>
+          <option value="heading">Heading</option>
+          <option value="subheading">Subheading</option>
+        </select>
+        <span class="divider"></span>
+        <button data-command="bold" title="Bold (⌘B)" aria-label="Bold"><b>B</b></button>
+        <button data-command="italic" title="Italic (⌘I)" aria-label="Italic"><i>I</i></button>
+        <button data-command="strike" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
+        <button data-command="highlight" title="Highlight" aria-label="Highlight"><mark>H</mark></button>
+        <button data-command="code" title="Code" aria-label="Code">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 6-4 4 4 4M13 6l4 4-4 4" /></svg>
+        </button>
+        <button data-command="link" title="Link (⌘K)" aria-label="Link">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.500 11.500a3.500 3.500 0 0 0 5 0l2.500-2.500a3.500 3.500 0 0 0-5-5L10 5M11.500 8.500a3.500 3.500 0 0 0-5 0L4 11a3.500 3.500 0 0 0 5 5l1-1" /></svg>
+        </button>
+        <span class="divider"></span>
+        <select data-menu="color" title="Text color" aria-label="Text color">
+          <option value="">Color</option>
+          <option value="red">Red</option>
+          <option value="orange">Orange</option>
+          <option value="yellow">Yellow</option>
+          <option value="green">Green</option>
+          <option value="blue">Blue</option>
+          <option value="purple">Purple</option>
+          <option value="gray">Gray</option>
+        </select>
+        <select data-menu="size" title="Text size" aria-label="Text size">
+          <option value="">Size</option>
+          <option value="small">Small</option>
+          <option value="large">Large</option>
+        </select>
+        <span class="divider"></span>
+        <button data-command="bullet" title="Bulleted list" aria-label="Bulleted list">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5.500h9M8 10h9M8 14.500h9" /><path class="dot" d="M3.500 5.500h.01M3.500 10h.01M3.500 14.500h.01" /></svg>
+        </button>
+        <button data-command="numbered" title="Numbered list" aria-label="Numbered list">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5.500h9M8 10h9M8 14.500h9M3 4l1-.500V7M3 12h1.500L3 14.500h1.800" /></svg>
+        </button>
+        <button data-command="task" title="Checklist" aria-label="Checklist">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3" /><path d="m6.500 10 2.500 2.500 4.500-5" /></svg>
+        </button>
+        <button data-command="quote" title="Quote" aria-label="Quote">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4v12M8 6.500h8M8 10h8M8 13.500h5" /></svg>
+        </button>
+        <span class="divider"></span>
+        <button data-command="codeBlock" title="Code block" aria-label="Code block">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.500" y="3.500" width="15" height="13" rx="2.500" /><path d="m8 8-2 2 2 2M12 8l2 2-2 2" /></svg>
+        </button>
+        <button data-command="table" title="Table" aria-label="Table">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.500" y="3.500" width="15" height="13" rx="2.500" /><path d="M2.500 8h15M2.500 12.200h15M10 3.500v13" /></svg>
+        </button>
+        <button data-command="rule" title="Divider line" aria-label="Divider line">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14" /></svg>
+        </button>
+        <select data-menu="alert" title="Alert box" aria-label="Alert box">
+          <option value="">Alert</option>
+          <option value="NOTE">Note</option>
+          <option value="TIP">Tip</option>
+          <option value="IMPORTANT">Important</option>
+          <option value="WARNING">Warning</option>
+          <option value="CAUTION">Caution</option>
+        </select>
+      </div>
+
+      <div id="workspace">
+      <textarea id="editor" aria-label="Markdown source" spellcheck="true"></textarea>
+      <div id="splitter" role="separator" aria-orientation="vertical" aria-label="Width of the editor" tabindex="0" title="Drag to change the width. Double-click for equal widths."></div>
       <main id="main">
         <article id="doc"></article>
 
@@ -63,6 +139,7 @@
           <p id="error-text"></p>
         </section>
       </main>
+      </div>
     </div>
 
     <div id="reading-popover" class="popover" hidden>

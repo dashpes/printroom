@@ -14,6 +14,18 @@ mdview is a desktop app that shows a Markdown file as a report. The core is Rust
 
 The Word export uses pandoc, version 3.6 or later. Install it with `brew install pandoc`.
 
+## Edit mode
+
+Select **Edit** in the toolbar, or press Command-E. The window shows the Markdown source beside the result.
+
+The format bar writes the Markdown markers. Select text, then click a control. With no selection, the control puts the cursor between the markers. A second click on the same control removes the markers.
+
+The Return key in a list starts the next item. The Return key on an item with no text ends the list.
+
+The source has line numbers. The source and the result scroll together, line for line. Drag the line between them to change the widths.
+
+The app saves each change to the file. Undo is Command-Z.
+
 ## Style syntax
 
 mdview adds color to Markdown with the Pandoc attribute syntax. Other viewers show the syntax as plain text.
@@ -23,6 +35,7 @@ mdview adds color to Markdown with the Pandoc attribute syntax. Other viewers sh
 | `[text]{.red}`                      | Text in a theme color                    |
 | `[text]{.green .bg-green}`          | Text in a theme color on a tint          |
 | `[text]{color=#e63 bg=yellow}`      | Text in an exact color                   |
+| `[text]{.small}` or `[text]{.large}` | Smaller or larger text                   |
 | `# Heading {.blue}`                 | A heading in a theme color               |
 | `==text==`                          | Highlighted text                         |
 | `> [!NOTE]`                         | An alert box                             |
@@ -58,4 +71,5 @@ After this procedure, `open file.md` shows the file in mdview.
 
 ## Do the tests
 
-Run `cargo test` in the `src-tauri` directory.
+1. Run `cargo test` in the `src-tauri` directory.
+2. Run `npm test` in the top directory.
