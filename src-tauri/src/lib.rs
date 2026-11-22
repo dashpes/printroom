@@ -1,14 +1,163 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+mod render;
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+#[derive(Default)]
+struct AppState {
+    /// The file that the window shows.
+    current: Mutex<Option<PathBuf>>,
+    /// The watcher for the directory of the current file.
+    watcher: Mutex<Option<RecommendedWatcher>>,
+}
+
+#[derive(Serialize)]
+struct Document {
+    path: String,
+    dir: String,
+    name: String,
+    html: String,
+    /// The Markdown files in the same directory.
+    files: Vec<FileEntry>,
+}
+
+#[derive(Serialize)]
+struct FileEntry {
+    name: String,
+    path: String,
+}
+
+/// Return the file that the app must show. The front end calls this at start.
 #[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+fn current_file(state: State<AppState>) -> Option<String> {
+    let current = state.current.lock().unwrap();
+    current.as_deref().map(path_string)
+}
+
+/// Read a Markdown file, convert it to HTML, and start a watch on its directory.
+#[tauri::command]
+fn open_document(
+    path: String,
+    app: AppHandle,
+    state: State<AppState>,
+) -> Result<Document, String> {
+    // The canonical path is necessary because the watcher reports canonical paths.
+    let path = std::fs::canonicalize(&path).map_err(|e| format!("Cannot open {path}: {e}"))?;
+    let markdown = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let dir = path.parent().unwrap_or(Path::new("/")).to_path_buf();
+
+    let mut current = state.current.lock().unwrap();
+    let mut watcher = state.watcher.lock().unwrap();
+    let dir_changed = current.as_deref().and_then(Path::parent) != Some(dir.as_path());
+    if dir_changed || watcher.is_none() {
+        *watcher = Some(watch_directory(&dir, app).map_err(|e| e.to_string())?);
+    }
+    *current = Some(path.clone());
+
+    Ok(Document {
+        html: render::render(&markdown),
+        name: file_name(&path),
+        files: markdown_files(&dir),
+        dir: path_string(&dir),
+        path: path_string(&path),
+    })
+}
+
+/// Show the system print dialog. On macOS, the dialog can save a PDF.
+#[tauri::command]
+fn print(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| e.to_string())
+}
+
+/// Send a "directory-changed" event to the front end when a file in `dir` changes.
+///
+/// The watch is on the directory and not on the file. Many editors replace a
+/// file when they save it, and a watch on the file stops at that moment.
+fn watch_directory(dir: &Path, app: AppHandle) -> notify::Result<RecommendedWatcher> {
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        if event.is_ok_and(|event| !event.kind.is_access()) {
+            let _ = app.emit("directory-changed", ());
+        }
+    })?;
+    watcher.watch(dir, RecursiveMode::NonRecursive)?;
+    Ok(watcher)
+}
+
+fn markdown_files(dir: &Path) -> Vec<FileEntry> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<FileEntry> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| is_markdown(path) && path.is_file())
+        .map(|path| FileEntry {
+            name: file_name(&path),
+            path: path_string(&path),
+        })
+        .collect();
+    files.sort_by_key(|file| file.name.to_lowercase());
+    files
+}
+
+fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown")
+        })
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn path_string(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// Set the file that the app must show, and tell the front end.
+fn show_file(app: &AppHandle, path: PathBuf) {
+    let state = app.state::<AppState>();
+    *state.current.lock().unwrap() = Some(path.clone());
+    // The front end is possibly not ready. It then gets the file from `current_file`.
+    let _ = app.emit("open-file", path_string(&path));
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .manage(AppState::default())
+        .setup(|app| {
+            // `mdview <file>` from a terminal.
+            if let Some(argument) = std::env::args().nth(1) {
+                show_file(app.handle(), PathBuf::from(argument));
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            current_file,
+            open_document,
+            print
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|_app, _event| {
+        // macOS sends the file as an event when Finder or `open` starts the app.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = _event {
+            if let Some(path) = urls.iter().find_map(|url| url.to_file_path().ok()) {
+                show_file(_app, path);
+            }
+        }
+    });
 }
