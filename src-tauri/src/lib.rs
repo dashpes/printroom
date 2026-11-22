@@ -1,3 +1,4 @@
+mod export;
 mod menu;
 mod render;
 
@@ -69,6 +70,22 @@ fn open_document(
     })
 }
 
+/// Show a dialog where the user selects a Markdown file, then show that file.
+#[tauri::command]
+fn choose_file(app: AppHandle) {
+    use tauri_plugin_dialog::DialogExt;
+
+    let handle = app.clone();
+    app.dialog()
+        .file()
+        .add_filter("Markdown", &["md", "markdown"])
+        .pick_file(move |file| {
+            if let Some(path) = file.and_then(|file| file.into_path().ok()) {
+                show_file(&handle, path);
+            }
+        });
+}
+
 /// Show the system print dialog. On macOS, the dialog can save a PDF.
 #[tauri::command]
 fn print(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -136,6 +153,7 @@ fn show_file(app: &AppHandle, path: PathBuf) {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .setup(|app| {
             app.set_menu(menu::build(app.handle())?)?;
@@ -149,9 +167,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            choose_file,
             current_file,
             open_document,
-            print
+            print,
+            export::export_docx
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

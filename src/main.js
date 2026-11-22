@@ -237,11 +237,38 @@ function print() {
   invoke("print");
 }
 
+async function exportDocx() {
+  closePopovers();
+  try {
+    const path = await invoke("export_docx");
+    if (path) showNotice("Exported " + path.split("/").pop());
+  } catch (error) {
+    showNotice(String(error));
+  }
+}
+
+let noticeTimer = null;
+function showNotice(text) {
+  const notice = document.querySelector("#notice");
+  notice.textContent = text;
+  notice.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (notice.hidden = true), 6000);
+}
+
+function chooseFile() {
+  invoke("choose_file");
+}
+
 document.querySelector("#export-pdf").addEventListener("click", print);
+document.querySelector("#export-docx").addEventListener("click", exportDocx);
+document.querySelector("#open-file").addEventListener("click", chooseFile);
 
 // Menu bar commands. menu.rs gives each menu item one of these ids.
 const menuCommands = {
   print,
+  open: chooseFile,
+  "export-docx": exportDocx,
   "toggle-sidebar": toggleSidebar,
   "text-actual": () => setFontSize(defaultFontSize),
   "text-bigger": () => setFontSize(fontSize() + 1),

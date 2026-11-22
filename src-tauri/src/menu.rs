@@ -26,6 +26,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .build()?;
 
     let file = SubmenuBuilder::new(app, "File")
+        .item(&item("open", "Open…", "CmdOrCtrl+O")?)
+        .separator()
+        .item(&item("export-docx", "Export as Word…", "CmdOrCtrl+Shift+E")?)
         .item(&item("print", "Print…", "CmdOrCtrl+P")?)
         .separator()
         .close_window()

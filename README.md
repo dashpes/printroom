@@ -8,8 +8,11 @@ mdview is a desktop app that shows a Markdown file as a report. The core is Rust
 - The sidebar shows an outline of the headings and the Markdown files in the same directory.
 - The view updates when the file changes on the disk. The position in the document stays the same.
 - A link to a different Markdown file opens that file in the window.
-- The **PDF** button opens the print dialog, which can save a PDF.
-- The **Theme** button changes between the light theme and the dark theme.
+- The export button saves the document as a PDF or as a Word file. The style colors stay in the two formats.
+- The **Aa** button sets the text size, the font, and the light or dark appearance.
+- Each command is also in the menu bar with a keyboard shortcut.
+
+The Word export uses pandoc, version 3.6 or later. Install it with `brew install pandoc`.
 
 ## Style syntax
 
@@ -39,6 +42,7 @@ Raw HTML in a document is not shown. See `sample.md` for an example of each elem
 
 Use one of these methods:
 
+- Select **File > Open** (Command-O).
 - Run `open -a mdview file.md`.
 - Drop a file on the window.
 - Run the binary with a path: `mdview.app/Contents/MacOS/mdview file.md`.

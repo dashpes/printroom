@@ -1,0 +1,249 @@
+//! Markdown to docx, with pandoc.
+//!
+//! pandoc does the conversion. `docx.lua` is a pandoc filter that keeps the
+//! colors of the style syntax: pandoc has no text color in docx, so the
+//! filter writes raw OpenXML runs. The filter takes the color values from an
+//! allowlist. Raw OpenXML in the document stays off, because the document is
+//! not trusted.
+
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::AppState;
+
+const FILTER: &str = include_str!("docx.lua");
+
+/// The pandoc input format. The extensions match the options in `render.rs`.
+/// `-raw_attribute` stops raw OpenXML in the document.
+const FROM: &str = "markdown+mark+alerts+autolink_bare_uris-raw_attribute";
+
+/// The directories where Homebrew puts pandoc. An app that starts from
+/// Finder has a short PATH that does not contain these directories.
+const HOMEBREW_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+
+/// Save the current file as a docx file. The user selects the path in a
+/// save dialog. Return the path, or `None` if the user cancels the dialog.
+///
+/// The command is async because Tauri runs a sync command on the main
+/// thread, and the dialog and pandoc block the thread until they finish.
+#[tauri::command]
+pub async fn export_docx(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let source = state
+        .current
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("No file is open. Open a Markdown file, then do the export again.")?;
+
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_file_name(docx_name(&source))
+        .add_filter("Word document", &["docx"]);
+    if let Some(dir) = source.parent() {
+        dialog = dialog.set_directory(dir);
+    }
+    let Some(output) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let output = output.into_path().map_err(|e| e.to_string())?;
+
+    convert(&source, &output)?;
+    Ok(Some(output.to_string_lossy().into_owned()))
+}
+
+/// Convert the Markdown file `source` to the docx file `output`.
+fn convert(source: &Path, output: &Path) -> Result<(), String> {
+    let pandoc = find_pandoc(std::env::var_os("PATH").as_deref()).ok_or(
+        "Cannot find pandoc. Install pandoc with the command \"brew install pandoc\". \
+         Then do the export again.",
+    )?;
+
+    // A unique name, so that two exports at the same time do not share the file.
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|time| time.as_nanos())
+        .unwrap_or_default();
+    let filter = std::env::temp_dir().join(format!("mdview-docx-{nanos}.lua"));
+    std::fs::write(&filter, FILTER).map_err(|e| format!("Cannot write the pandoc filter: {e}"))?;
+
+    let result = Command::new(&pandoc)
+        .args(pandoc_args(source, output, &filter))
+        .output();
+    let _ = std::fs::remove_file(&filter);
+
+    let result = result.map_err(|e| format!("Cannot start {}: {e}", pandoc.display()))?;
+    if !result.status.success() {
+        return Err(format!(
+            "pandoc cannot convert {}: {}",
+            source.display(),
+            String::from_utf8_lossy(&result.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
+/// The name that the save dialog suggests: `report.md` gives `report.docx`.
+fn docx_name(source: &Path) -> String {
+    let stem = source.file_stem().unwrap_or(OsStr::new("document"));
+    format!("{}.docx", stem.to_string_lossy())
+}
+
+/// Find pandoc in the directories of `path_var`, then in the Homebrew directories.
+fn find_pandoc(path_var: Option<&OsStr>) -> Option<PathBuf> {
+    let path_dirs = path_var.map(std::env::split_paths).into_iter().flatten();
+    let homebrew_dirs = HOMEBREW_DIRS.iter().map(PathBuf::from);
+    path_dirs
+        .chain(homebrew_dirs)
+        .map(|dir| dir.join("pandoc"))
+        .find(|path| path.is_file())
+}
+
+/// The arguments for pandoc. The resource path is the directory of the
+/// source, so that pandoc finds images that have a relative path.
+fn pandoc_args(source: &Path, output: &Path, filter: &Path) -> Vec<OsString> {
+    let dir = source.parent().unwrap_or(Path::new("."));
+    vec![
+        source.into(),
+        "--from".into(),
+        FROM.into(),
+        "--to".into(),
+        "docx".into(),
+        "--resource-path".into(),
+        dir.into(),
+        "--lua-filter".into(),
+        filter.into(),
+        "--output".into(),
+        output.into(),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A new empty directory for one test.
+    fn test_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mdview-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn docx_name_replaces_the_extension() {
+        assert_eq!(docx_name(Path::new("/notes/report.md")), "report.docx");
+        assert_eq!(docx_name(Path::new("/notes/v1.2.markdown")), "v1.2.docx");
+    }
+
+    #[test]
+    fn pandoc_args_name_the_files_and_the_resource_path() {
+        let args = pandoc_args(
+            Path::new("/notes/report.md"),
+            Path::new("/out/report.docx"),
+            Path::new("/tmp/filter.lua"),
+        );
+        let expected = [
+            "/notes/report.md",
+            "--from",
+            FROM,
+            "--to",
+            "docx",
+            "--resource-path",
+            "/notes",
+            "--lua-filter",
+            "/tmp/filter.lua",
+            "--output",
+            "/out/report.docx",
+        ];
+        assert_eq!(args, expected.map(OsString::from));
+    }
+
+    #[test]
+    fn find_pandoc_looks_in_path_first() {
+        let dir = test_dir("find");
+        std::fs::write(dir.join("pandoc"), "").unwrap();
+        let path_var = std::env::join_paths([Path::new("/nonexistent"), &dir]).unwrap();
+        assert_eq!(find_pandoc(Some(&path_var)), Some(dir.join("pandoc")));
+    }
+
+    #[test]
+    fn find_pandoc_ignores_a_directory_with_the_name() {
+        let dir = test_dir("dir");
+        std::fs::create_dir(dir.join("pandoc")).unwrap();
+        let found = find_pandoc(Some(dir.as_os_str()));
+        assert_ne!(found, Some(dir.join("pandoc")));
+    }
+
+    /// Convert `markdown` with the real pandoc and return `word/document.xml`.
+    /// Return `None` if pandoc is not installed.
+    fn document_xml(name: &str, markdown: &str) -> Option<String> {
+        if find_pandoc(std::env::var_os("PATH").as_deref()).is_none() {
+            eprintln!("pandoc is not installed; the test does nothing");
+            return None;
+        }
+        let dir = test_dir(name);
+        let source = dir.join("test.md");
+        let output = dir.join("test.docx");
+        std::fs::write(&source, markdown).unwrap();
+        convert(&source, &output).unwrap();
+        let unzip = Command::new("unzip")
+            .arg("-p")
+            .arg(&output)
+            .arg("word/document.xml")
+            .output()
+            .unwrap();
+        assert!(unzip.status.success());
+        Some(String::from_utf8(unzip.stdout).unwrap())
+    }
+
+    #[test]
+    fn sample_keeps_colors_highlight_table_and_footnote() {
+        let sample = include_str!("../../sample.md");
+        let Some(xml) = document_xml("sample", sample) else {
+            return;
+        };
+        // [red]{.red}, [passed]{.green .bg-green}, [reversed]{color=white bg=#1a5fb4}
+        assert!(xml.contains(r#"<w:color w:val="D70015"/></w:rPr><w:t xml:space="preserve">red<"#));
+        assert!(xml.contains(
+            r#"<w:color w:val="1D7A34"/><w:shd w:val="clear" w:color="auto" w:fill="E4EFE7"/>"#
+        ));
+        assert!(xml.contains(
+            r#"<w:color w:val="FFFFFF"/><w:shd w:val="clear" w:color="auto" w:fill="1A5FB4"/>"#
+        ));
+        // [this is **bold** and *italic*]{.orange}
+        assert!(xml.contains(r#"<w:b/><w:color w:val="C93400"/>"#));
+        // ### A colored heading {.purple}
+        assert!(
+            xml.contains(r#"<w:color w:val="8944AB"/></w:rPr><w:t xml:space="preserve">colored<"#)
+        );
+        assert!(
+            xml.contains(r#"<w:highlight w:val="yellow" />"#),
+            "==highlight=="
+        );
+        assert!(xml.contains("<w:tbl>"));
+        assert!(xml.contains("w:footnoteReference"));
+    }
+
+    #[test]
+    fn document_cannot_add_raw_openxml() {
+        let markdown = "`<w:r><w:t>injected</w:t></w:r>`{=openxml}\n\n\
+                        [x]{color=\"#e63\\\"/><w:b/>\"}\n\n\
+                        [5 < 6 & 7]{.red}\n";
+        let Some(xml) = document_xml("raw", markdown) else {
+            return;
+        };
+        assert!(!xml.contains("<w:t>injected</w:t>"), "{xml}");
+        assert!(!xml.contains("<w:b/>"), "{xml}");
+        assert!(xml.contains(">&lt;<"), "{xml}");
+        assert!(xml.contains(">&amp;<"), "{xml}");
+    }
+}

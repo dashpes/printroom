@@ -51,8 +51,12 @@
             <path d="M28 5v9h9M17 24h14M17 30h14M17 36h8" />
           </svg>
           <h1>No document open</h1>
-          <p>Drop a Markdown file on this window.</p>
+          <p>Drop a Markdown file on this window, or select one.</p>
+          <button id="open-file" class="primary">Open…</button>
         </section>
+
+        <!-- A short message at the bottom of the window, for example after an export. -->
+        <p id="notice" role="status" hidden></p>
 
         <section id="error" hidden>
           <h1>The file did not open</h1>
@@ -88,6 +92,7 @@
 
     <div id="export-popover" class="popover menu" hidden>
       <button id="export-pdf">Save as PDF…</button>
+      <button id="export-docx">Export as Word…</button>
     </div>
   </body>
 </html>
