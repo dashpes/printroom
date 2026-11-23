@@ -1,6 +1,6 @@
 [package]
 name = "printroom"
-version = "0.1.1"
+version = "0.1.2"
 description = "A Markdown viewer for reports"
 authors = ["Daniel Ashpes"]
 license = "MIT"
