@@ -110,8 +110,16 @@ fn docx_name(source: &Path) -> String {
 }
 
 /// Find pandoc in the directories of `path_var`, then in the Homebrew directories.
+///
+/// A PATH entry that is not an absolute path is ignored. An empty entry or
+/// `.` is the current directory, and a file with the name `pandoc` in the
+/// directory of a document must not run.
 fn find_pandoc(path_var: Option<&OsStr>) -> Option<PathBuf> {
-    let path_dirs = path_var.map(std::env::split_paths).into_iter().flatten();
+    let path_dirs = path_var
+        .map(std::env::split_paths)
+        .into_iter()
+        .flatten()
+        .filter(|dir| dir.is_absolute());
     let homebrew_dirs = HOMEBREW_DIRS.iter().map(PathBuf::from);
     path_dirs
         .chain(homebrew_dirs)
@@ -119,18 +127,20 @@ fn find_pandoc(path_var: Option<&OsStr>) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// The arguments for pandoc. The resource path is the directory of the
-/// source, so that pandoc finds images that have a relative path.
+/// The arguments for pandoc.
+///
+/// `--sandbox` stops pandoc from reading files other than the files in these
+/// arguments, and from the network. Without it, an image in the document
+/// with the path of a private file puts that file into the docx, and an
+/// image with a web address makes a request to that address.
 fn pandoc_args(source: &Path, output: &Path, filter: &Path, reference: &Path) -> Vec<OsString> {
-    let dir = source.parent().unwrap_or(Path::new("."));
     vec![
         source.into(),
         "--from".into(),
         FROM.into(),
         "--to".into(),
         "docx".into(),
-        "--resource-path".into(),
-        dir.into(),
+        "--sandbox".into(),
         "--lua-filter".into(),
         filter.into(),
         "--reference-doc".into(),
@@ -159,7 +169,7 @@ mod tests {
     }
 
     #[test]
-    fn pandoc_args_name_the_files_and_the_resource_path() {
+    fn pandoc_args_name_the_files_and_the_sandbox() {
         let args = pandoc_args(
             Path::new("/notes/report.md"),
             Path::new("/out/report.docx"),
@@ -172,8 +182,7 @@ mod tests {
             FROM,
             "--to",
             "docx",
-            "--resource-path",
-            "/notes",
+            "--sandbox",
             "--lua-filter",
             "/tmp/filter.lua",
             "--reference-doc",
@@ -198,6 +207,44 @@ mod tests {
         std::fs::create_dir(dir.join("pandoc")).unwrap();
         let found = find_pandoc(Some(dir.as_os_str()));
         assert_ne!(found, Some(dir.join("pandoc")));
+    }
+
+    #[test]
+    fn find_pandoc_ignores_the_current_directory() {
+        let dir = test_dir("relative");
+        std::fs::write(dir.join("pandoc"), "").unwrap();
+        // The test must not change the current directory of the process,
+        // so it uses a relative path that goes to the same file.
+        let relative = pathdiff(&dir);
+        assert!(relative.join("pandoc").is_file());
+        for path_var in [relative.as_os_str(), OsStr::new("")] {
+            let found = find_pandoc(Some(path_var));
+            assert!(found.as_ref().is_none_or(|path| path.is_absolute()), "{found:?}");
+            assert_ne!(found, Some(relative.join("pandoc")));
+        }
+    }
+
+    /// A relative path from the current directory to `target`.
+    fn pathdiff(target: &Path) -> PathBuf {
+        let depth = std::env::current_dir().unwrap().components().count() - 1;
+        let up: PathBuf = std::iter::repeat_n("..", depth).collect();
+        up.join(target.strip_prefix("/").unwrap())
+    }
+
+    #[test]
+    fn export_does_not_read_a_file_that_the_document_names() {
+        let secret = test_dir("secret-source").join("key.txt");
+        std::fs::write(&secret, "TOP-SECRET-KEY-MATERIAL").unwrap();
+        let markdown = format!("![chart]({})\n\n![remote](http://127.0.0.1:9/x.png)", secret.display());
+        let Some(docx) = export("secret", &markdown) else {
+            return;
+        };
+        let listing = Command::new("unzip").arg("-l").arg(&docx).output().unwrap();
+        let listing = String::from_utf8_lossy(&listing.stdout).into_owned();
+        assert!(!listing.contains("word/media/"), "{listing}");
+        let bytes = std::fs::read(&docx).unwrap();
+        let needle = b"TOP-SECRET-KEY-MATERIAL";
+        assert!(!bytes.windows(needle.len()).any(|window| window == needle));
     }
 
     /// Convert `markdown` with the real pandoc and return the docx file.
