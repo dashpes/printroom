@@ -54,8 +54,11 @@ fn options() -> Options<'static> {
     extension.header_attributes = true;
     extension.link_attributes = true;
     extension.front_matter_delimiter = Some("---".to_string());
-    // An empty prefix gives each heading an anchor. The outline uses the anchors.
-    extension.header_id_prefix = Some(String::new());
+    // Each heading gets an id, which the outline uses. The prefix keeps the
+    // id apart from the ids of the app: without it, the heading "Notice" has
+    // the id of the element where the app shows its messages. main.js has
+    // the same prefix.
+    extension.header_id_prefix = Some("h-".to_string());
     options
 }
 
@@ -83,61 +86,75 @@ fn style_nodes_with_attributes<'a>(arena: &'a Arena<'a>, root: Node<'a>) {
 /// comrak keeps a `[text]` that is not a link as literal text. The `[` and
 /// the `]{attributes}` can be in different text nodes when the text contains
 /// other inline elements, such as emphasis.
+///
+/// The function reads the text of each parent one time, from the start to
+/// the end. Each `[` becomes a node of its own. A `]{attributes}` changes
+/// the last open `[` into the `<span>` start tag. The time is in proportion
+/// to the length of the text, which matters because the document is not
+/// trusted: a search back for the `[` at each `]` takes minutes on a large
+/// hostile file.
 fn style_bracketed_spans<'a>(arena: &'a Arena<'a>, root: Node<'a>) {
-    let text_nodes: Vec<Node<'a>> = root
+    let parents: Vec<Node<'a>> = root
         .descendants()
-        .filter(|node| matches!(node.data().value, NodeValue::Text(_)))
+        .filter(|node| node.children().any(is_text))
         .collect();
 
-    for node in text_nodes {
-        let mut node = node;
-        let mut search_from = 0;
-        loop {
+    for parent in parents {
+        // The `[` nodes that have no `]` yet. The last one is the nearest.
+        let mut open_brackets: Vec<Node<'a>> = Vec::new();
+        let text_nodes: Vec<Node<'a>> = parent.children().filter(|&node| is_text(node)).collect();
+
+        for node in text_nodes {
             let text = node_text(node);
-            let Some(offset) = text[search_from..].find("]{") else {
-                break;
-            };
-            let close = search_from + offset;
-            let span = parse_attributes(&text[close + 1..])
-                .and_then(|(attrs, length)| Some((span_tag(&attrs)?, length)));
-            let opener = find_opener(node, &text[..close]);
-            let (Some((tag, length)), Some((opener, open))) = (span, opener) else {
-                search_from = close + 1;
-                continue;
+            let mut copied_to = 0;
+            let mut position = 0;
+            // Put the text from `copied_to` to `end` before `node`, as a new node.
+            let copy_text = |copied_to: usize, end: usize| {
+                if end > copied_to {
+                    node.insert_before(text_node(arena, &text[copied_to..end]));
+                }
             };
 
-            // Divide the node that closes the span: text, `</span>`, remainder.
-            let remainder = text_node(arena, &text[close + 1 + length..]);
-            let end_tag = raw(arena, "</span>".to_string());
-            set_node_text(node, &text[..close]);
-            node.insert_after(end_tag);
-            end_tag.insert_after(remainder);
+            while let Some(offset) = text[position..].find(['[', ']']) {
+                let bracket = position + offset;
+                position = bracket + 1;
 
-            // Divide the node that opens the span: text, `<span>`, text.
-            let opener_text = node_text(opener);
-            let inner = text_node(arena, &opener_text[open + 1..]);
-            let start_tag = raw(arena, tag);
-            set_node_text(opener, &opener_text[..open]);
-            opener.insert_after(start_tag);
-            start_tag.insert_after(inner);
+                if text[bracket..].starts_with('[') {
+                    copy_text(copied_to, bracket);
+                    let open_bracket = text_node(arena, "[");
+                    node.insert_before(open_bracket);
+                    open_brackets.push(open_bracket);
+                    copied_to = position;
+                    continue;
+                }
 
-            node = remainder;
-            search_from = 0;
+                // A `]` closes the last `[`. The two are a span only when
+                // permitted attributes follow the `]`.
+                let Some(open_bracket) = open_brackets.pop() else {
+                    continue;
+                };
+                let span = parse_attributes(&text[position..])
+                    .and_then(|(attrs, length)| Some((span_tag(&attrs)?, length)));
+                let Some((tag, length)) = span else {
+                    continue;
+                };
+                copy_text(copied_to, bracket);
+                open_bracket.data_mut().value = NodeValue::Raw(tag);
+                node.insert_before(raw(arena, "</span>".to_string()));
+                position += length;
+                copied_to = position;
+            }
+
+            if copied_to > 0 {
+                copy_text(copied_to, text.len());
+                node.detach();
+            }
         }
     }
 }
 
-/// Find the `[` that opens a span. Look in `before` first, which is the text
-/// of `node` before the `]`. Then look in the text nodes before `node`.
-fn find_opener<'a>(node: Node<'a>, before: &str) -> Option<(Node<'a>, usize)> {
-    if let Some(open) = before.rfind('[') {
-        return Some((node, open));
-    }
-    node.preceding_siblings().skip(1).find_map(|sibling| {
-        let data = sibling.data();
-        let open = data.value.text()?.rfind('[')?;
-        Some((sibling, open))
-    })
+fn is_text(node: Node) -> bool {
+    matches!(node.data().value, NodeValue::Text(_))
 }
 
 /// Parse `{.class key=value}` at the start of `input`.
@@ -146,7 +163,12 @@ fn find_opener<'a>(node: Node<'a>, before: &str) -> Option<(Node<'a>, usize)> {
 /// braces included. Return `None` if the braces do not contain an attribute.
 fn parse_attributes(input: &str) -> Option<(Attributes, usize)> {
     let inner = input.strip_prefix('{')?;
-    let end = inner.find('}')?;
+    // Attributes do not contain a `{`. To stop there keeps the search short
+    // in a hostile text that has many `{` and no `}`.
+    let end = inner.find(['}', '{'])?;
+    if !inner[end..].starts_with('}') {
+        return None;
+    }
     let mut attrs = Attributes::default();
     for token in inner[..end].split_whitespace() {
         if let Some(class) = token.strip_prefix('.') {
@@ -166,13 +188,13 @@ fn parse_attributes(input: &str) -> Option<(Attributes, usize)> {
 /// Make the `<span>` start tag for the attributes.
 ///
 /// Return `None` if no attribute is permitted. The permitted attributes are:
-/// class names, `color=<color>`, and `bg=<color>`.
+/// the style classes, `color=<color>`, and `bg=<color>`.
 fn span_tag(attrs: &Attributes) -> Option<String> {
     let classes: Vec<&str> = attrs
         .classes
         .iter()
         .map(String::as_str)
-        .filter(|class| is_class_name(class))
+        .filter(|class| is_style_class(class))
         .collect();
     let styles: Vec<String> = attrs
         .pairs
@@ -199,11 +221,14 @@ fn span_tag(attrs: &Attributes) -> Option<String> {
     Some(tag)
 }
 
-fn is_class_name(class: &str) -> bool {
-    !class.is_empty()
-        && class
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+const THEME_COLORS: [&str; 7] = ["red", "orange", "yellow", "green", "blue", "purple", "gray"];
+
+/// The classes that a document can use: a theme color, the tint of a theme
+/// color, and a size. A document cannot use other classes, because the
+/// stylesheet of the app has classes for its own parts, such as the menus.
+fn is_style_class(class: &str) -> bool {
+    let is_color = |name: &str| THEME_COLORS.contains(&name);
+    matches!(class, "small" | "large") || is_color(class) || class.strip_prefix("bg-").is_some_and(is_color)
 }
 
 /// A color is a CSS color name or a hexadecimal color, for example `#e63`.
@@ -228,11 +253,6 @@ fn node_text(node: Node) -> String {
     node.data().value.text().unwrap_or_default().to_string()
 }
 
-fn set_node_text(node: Node, text: &str) {
-    if let Some(current) = node.data_mut().value.text_mut() {
-        *current = text.to_string().into();
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -271,6 +291,60 @@ mod tests {
     }
 
     #[test]
+    fn span_inside_a_span() {
+        assert_eq!(
+            render("[outer [inner]{.red} text]{.large}"),
+            "<p><span class=\"large\">outer <span class=\"red\">inner</span> text</span></p>\n"
+        );
+    }
+
+    #[test]
+    fn brackets_inside_a_span_stay_literal() {
+        assert_eq!(
+            render("[see [1] and [2]]{.gray}"),
+            "<p><span class=\"gray\">see [1] and [2]</span></p>\n"
+        );
+    }
+
+    #[test]
+    fn attributes_with_no_open_bracket_stay_literal() {
+        assert_eq!(render("a]{.red} b"), "<p>a]{.red} b</p>\n");
+    }
+
+    #[test]
+    fn only_the_style_classes_are_permitted() {
+        // "popover" is a class of the app. A document must not get its style.
+        assert_eq!(render("[x]{.popover}"), "<p>[x]{.popover}</p>\n");
+        assert_eq!(
+            render("[x]{.popover .bg-green .small}"),
+            "<p><span class=\"bg-green small\">x</span></p>\n"
+        );
+    }
+
+    #[test]
+    fn heading_ids_are_apart_from_the_ids_of_the_app() {
+        assert!(render("# Notice").starts_with("<h1 id=\"h-notice\">"));
+    }
+
+    #[test]
+    fn hostile_text_does_not_take_a_long_time() {
+        let size = 100_000;
+        let inputs = [
+            "]{".repeat(size),
+            "]{.red}".repeat(size),
+            "[".repeat(size) + &"]{.red}".repeat(size),
+            "[a]{.red}".repeat(size),
+            "[".repeat(size),
+        ];
+        for input in inputs {
+            let start = std::time::Instant::now();
+            render(&input);
+            let seconds = start.elapsed().as_secs_f32();
+            assert!(seconds < 5.0, "{seconds} s for {:?}...", &input[..12]);
+        }
+    }
+
+    #[test]
     fn two_spans_in_one_paragraph() {
         assert_eq!(
             render("[a]{.red} and [b]{.green}"),
@@ -282,7 +356,7 @@ mod tests {
     fn heading_with_class() {
         let html = render("# Title {.blue}");
         assert!(
-            html.starts_with("<h1 id=\"title\"><span class=\"blue\">Title</span>"),
+            html.starts_with("<h1 id=\"h-title\"><span class=\"blue\">Title</span>"),
             "{html}"
         );
     }
@@ -304,8 +378,8 @@ mod tests {
     fn attributes_that_are_not_permitted_do_not_reach_the_html() {
         let html = render("[x]{onclick=alert(1) color=red;position:fixed .a\"b}");
         assert!(!html.contains("<span"), "{html}");
-        let html = render("[x]{color=url(evil) .ok}");
-        assert_eq!(html, "<p><span class=\"ok\">x</span></p>\n");
+        let html = render("[x]{color=url(evil) .green}");
+        assert_eq!(html, "<p><span class=\"green\">x</span></p>\n");
     }
 
     #[test]

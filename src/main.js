@@ -124,15 +124,23 @@ function markCurrentSection() {
   }
 }
 
-function scrollToHeading(id) {
+// render.rs puts this prefix on the id of each heading, so that a heading
+// cannot have the id of a part of the app. A link in a document does not
+// have the prefix: `[text](#title)` goes to the heading "Title".
+const headingIdPrefix = "h-";
+
+// Go to an element of the document. The search is in the document only.
+function scrollToAnchor(anchor) {
+  const withId = (id) => doc.querySelector("#" + CSS.escape(id));
+  const target = withId(anchor) ?? withId(headingIdPrefix + anchor);
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
+  target?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
 }
 
 // A link goes to one of three places: a heading, the browser, or a file.
 function followLink(href) {
   if (href.startsWith("#")) {
-    scrollToHeading(decodeURIComponent(href.slice(1)));
+    scrollToAnchor(decodeURIComponent(href.slice(1)));
   } else if (/^(https?|mailto):/i.test(href)) {
     openUrl(href);
   } else if (!/^[a-z][a-z0-9+.-]*:/i.test(href) && current) {
