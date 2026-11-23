@@ -46,11 +46,20 @@ Printroom adds color to Markdown with the Pandoc attribute syntax. Other viewers
 
 The theme colors are `red`, `orange`, `yellow`, `green`, `blue`, `purple`, and `gray`. Each theme color has a `bg-` class. The alert types are `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION`.
 
-Raw HTML in a document is not shown. See `sample.md` for an example of each element.
+See `sample.md` for an example of each element.
 
 The app follows the light or dark appearance of the system.
 
 ![The same report in the dark appearance](docs/screenshots/dark.png)
+
+## Documents that are not trusted
+
+Printroom is for files that a different person or an AI agent wrote. A document cannot run a script or change the app.
+
+- Raw HTML in a document is not shown.
+- Images are not shown. An image from the web sends a request to its server when the file opens, and the request can carry data.
+- A link opens a Markdown file or a web page in the browser. It does not open other files.
+- The Word export does not read other files and does not use the network.
 
 ## Skill for AI agents
 
