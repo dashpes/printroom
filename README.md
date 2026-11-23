@@ -93,3 +93,9 @@ After this procedure, `open file.md` shows the file in Printroom.
 
 1. Run `cargo test` in the `src-tauri` directory.
 2. Run `npm test` in the top directory.
+
+## License
+
+Printroom has the MIT License. See `LICENSE`.
+
+The Word export starts pandoc as a different program. pandoc has its own license, the GPL, and is not a part of Printroom.
