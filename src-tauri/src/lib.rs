@@ -49,8 +49,7 @@ fn open_document(
     app: AppHandle,
     state: State<AppState>,
 ) -> Result<Document, String> {
-    // The canonical path is necessary because the watcher reports canonical paths.
-    let path = std::fs::canonicalize(&path).map_err(|e| format!("Cannot open {path}: {e}"))?;
+    let path = markdown_file(&path)?;
     let markdown = std::fs::read_to_string(&path)
         .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
     let dir = path.parent().unwrap_or(Path::new("/")).to_path_buf();
@@ -109,6 +108,22 @@ fn choose_file(app: AppHandle) {
         });
 }
 
+/// Return the canonical path of a Markdown file, or an error for any other
+/// path.
+///
+/// A link in a document can name any path. Without this check, a click on
+/// `[notes](/etc/passwd)` shows that file, and a link to a device file such
+/// as `/dev/zero` never stops the read. The check is on the canonical path,
+/// so a link with a Markdown name that goes to a different file fails too.
+/// The watcher also needs the canonical path, because it reports those.
+fn markdown_file(path: &str) -> Result<PathBuf, String> {
+    let canonical = std::fs::canonicalize(path).map_err(|e| format!("Cannot open {path}: {e}"))?;
+    if !is_markdown(&canonical) || !canonical.is_file() {
+        return Err(format!("{} is not a Markdown file.", canonical.display()));
+    }
+    Ok(canonical)
+}
+
 /// Show the system print dialog. On macOS, the dialog can save a PDF.
 #[tauri::command]
 fn print(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -164,6 +179,23 @@ fn path_string(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// Keep the window on the pages of the app.
+///
+/// The front end sends a click on a link to the browser. But the menu of
+/// the webview has "Open Link", which does not make a click event, and the
+/// webview then loads the web page in the window of the app.
+fn stay_in_app<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("stay-in-app")
+        .on_navigation(|_webview, url| is_app_url(url))
+        .build()
+}
+
+/// The app has the address `tauri://localhost` on macOS and Linux, and
+/// `http://tauri.localhost` on Windows.
+fn is_app_url(url: &tauri::Url) -> bool {
+    url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
+}
+
 /// Set the file that the app must show, and tell the front end.
 fn show_file(app: &AppHandle, path: PathBuf) {
     let state = app.state::<AppState>();
@@ -177,6 +209,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(stay_in_app())
         .manage(AppState::default())
         .setup(|app| {
             app.set_menu(menu::build(app.handle())?)?;
@@ -210,4 +243,60 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A new empty directory for one test.
+    fn test_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("printroom-lib-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::canonicalize(dir).unwrap()
+    }
+
+    #[test]
+    fn markdown_file_accepts_a_markdown_file() {
+        let dir = test_dir("accept");
+        for name in ["notes.md", "UPPER.MD", "long.markdown"] {
+            let path = dir.join(name);
+            std::fs::write(&path, "# Notes").unwrap();
+            assert_eq!(markdown_file(path.to_str().unwrap()), Ok(path));
+        }
+    }
+
+    #[test]
+    fn markdown_file_refuses_other_files() {
+        let dir = test_dir("refuse");
+        let text = dir.join("secret.txt");
+        std::fs::write(&text, "secret").unwrap();
+        let folder = dir.join("folder.md");
+        std::fs::create_dir(&folder).unwrap();
+        for path in [text.as_path(), folder.as_path(), Path::new("/dev/zero"), Path::new("/etc/passwd")] {
+            let result = markdown_file(path.to_str().unwrap());
+            assert!(result.is_err(), "{result:?}");
+        }
+    }
+
+    #[test]
+    fn markdown_file_refuses_a_link_to_a_different_file() {
+        let dir = test_dir("link");
+        let text = dir.join("secret.txt");
+        std::fs::write(&text, "secret").unwrap();
+        let link = dir.join("notes.md");
+        std::os::unix::fs::symlink(&text, &link).unwrap();
+        assert!(markdown_file(link.to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn only_the_pages_of_the_app_load_in_the_window() {
+        let allowed = |url: &str| is_app_url(&url.parse().unwrap());
+        assert!(allowed("tauri://localhost/index.html"));
+        assert!(allowed("http://tauri.localhost/index.html"));
+        assert!(!allowed("https://example.com/"));
+        assert!(!allowed("http://localhost.example.com/"));
+        assert!(!allowed("file:///etc/passwd"));
+    }
 }
