@@ -42,10 +42,22 @@ async function open(path) {
   }
 }
 
+// The webview keeps an image that it showed before, although the file is
+// different. A new number in the address makes the webview read the file
+// again. The number changes only when a file in the directory changes, so
+// the preview of the editor does not read each image again for each key.
+let imageVersion = 0;
+
 // A reload of the same file keeps the position. A different file starts at the top.
 function showDocument(html, keepPosition) {
   const scrollTop = main.scrollTop;
-  doc.innerHTML = html;
+  // A template does not load its images, so each address can change first.
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  for (const image of template.content.querySelectorAll('img[src^="docimage:"]')) {
+    image.src += `?${imageVersion}`;
+  }
+  doc.replaceChildren(template.content);
   main.scrollTop = keepPosition ? scrollTop : 0;
   scrollMap = null;
   showOutline();
@@ -615,6 +627,7 @@ splitter.addEventListener("keydown", (event) => {
 // Events from the Rust side and from the window.
 let reloadTimer = null;
 listen("directory-changed", () => {
+  imageVersion += 1;
   // One save makes many events. Wait until the events stop, then do one reload.
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => current && open(current.path), 100);

@@ -2922,6 +2922,7 @@ version = "0.1.2"
 dependencies = [
  "comrak",
  "notify",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tauri",

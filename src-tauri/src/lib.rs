@@ -124,6 +124,54 @@ fn markdown_file(path: &str) -> Result<PathBuf, String> {
     Ok(canonical)
 }
 
+/// Return the image file that an address from `render::show_local_images`
+/// names, or `None` if the app must not show it.
+///
+/// `address_path` is the path of the address: a slash, then the path that
+/// the document gives, encoded. The image must be an image file in the
+/// directory of the document, or below it. A document is not trusted, and a
+/// PDF of it can go to other persons. Thus a document cannot show an image
+/// from a different part of the disk. The check is on the canonical path, so
+/// `../` and a link to a different file fail.
+fn image_file(document: &Path, address_path: &str) -> Option<PathBuf> {
+    use percent_encoding::percent_decode_str;
+
+    // The first decode removes the encoding of the renderer. The second
+    // removes the encoding of the document, such as `%20` for a space.
+    let written = percent_decode_str(address_path.strip_prefix('/')?).decode_utf8().ok()?;
+    let relative = percent_decode_str(&written).decode_utf8().ok()?;
+
+    let dir = std::fs::canonicalize(document.parent()?).ok()?;
+    let image = std::fs::canonicalize(dir.join(relative.as_ref())).ok()?;
+    let allowed = image.starts_with(&dir) && image.is_file() && image_type(&image).is_some();
+    allowed.then_some(image)
+}
+
+/// Return the media type of an image file, from its extension.
+fn image_type(path: &Path) -> Option<&'static str> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "svg" => Some("image/svg+xml"),
+        _ => None,
+    }
+}
+
+/// Answer a request of the webview for an image of the current document.
+fn image_response(document: Option<PathBuf>, address_path: &str) -> tauri::http::Response<Vec<u8>> {
+    let image = document.and_then(|document| image_file(&document, address_path));
+    let content = image.and_then(|image| Some((image_type(&image)?, std::fs::read(&image).ok()?)));
+    let response = tauri::http::Response::builder();
+    let response = match content {
+        Some((image_type, bytes)) => response.header("Content-Type", image_type).body(bytes),
+        None => response.status(404).body(Vec::new()),
+    };
+    response.expect("the response has only constant headers")
+}
+
 /// Show the system print dialog. On macOS, the dialog can save a PDF.
 #[tauri::command]
 fn print(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -211,6 +259,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(stay_in_app())
         .manage(AppState::default())
+        .register_uri_scheme_protocol(render::IMAGE_SCHEME, |context, request| {
+            let state = context.app_handle().state::<AppState>();
+            let document = state.current.lock().unwrap().clone();
+            image_response(document, request.uri().path())
+        })
         .setup(|app| {
             app.set_menu(menu::build(app.handle())?)?;
             app.on_menu_event(|app, event| {
@@ -288,6 +341,52 @@ mod tests {
         let link = dir.join("notes.md");
         std::os::unix::fs::symlink(&text, &link).unwrap();
         assert!(markdown_file(link.to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn image_file_finds_an_image_in_the_directory_of_the_document() {
+        let dir = test_dir("image");
+        std::fs::create_dir(dir.join("figures")).unwrap();
+        let document = dir.join("report.md");
+        for name in ["chart.png", "figures/my plan.SVG"] {
+            std::fs::write(dir.join(name), "image").unwrap();
+        }
+        assert_eq!(image_file(&document, "/chart%2Epng"), Some(dir.join("chart.png")));
+        // The document gives this path as "figures/my%20plan.SVG".
+        assert_eq!(
+            image_file(&document, "/figures%2Fmy%2520plan%2ESVG"),
+            Some(dir.join("figures/my plan.SVG"))
+        );
+    }
+
+    #[test]
+    fn image_file_refuses_other_files() {
+        let dir = test_dir("image-refuse");
+        let folder = dir.join("docs");
+        std::fs::create_dir(&folder).unwrap();
+        let document = folder.join("report.md");
+        std::fs::write(dir.join("outside.png"), "image").unwrap();
+        std::fs::write(folder.join("secret.txt"), "secret").unwrap();
+        std::os::unix::fs::symlink(dir.join("outside.png"), folder.join("link.png")).unwrap();
+        std::os::unix::fs::symlink(folder.join("secret.txt"), folder.join("text.png")).unwrap();
+        for path in ["/%2E%2E%2Foutside%2Epng", "/link%2Epng", "/secret%2Etxt", "/text%2Epng", "/absent%2Epng", "/", ""] {
+            assert_eq!(image_file(&document, path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn image_response_gives_the_image_or_not_found() {
+        let dir = test_dir("image-response");
+        std::fs::write(dir.join("chart.png"), "image").unwrap();
+        let document = dir.join("report.md");
+
+        let found = image_response(Some(document.clone()), "/chart%2Epng");
+        assert_eq!(found.status(), 200);
+        assert_eq!(found.headers()["Content-Type"], "image/png");
+        assert_eq!(found.body(), b"image");
+
+        assert_eq!(image_response(Some(document), "/absent%2Epng").status(), 404);
+        assert_eq!(image_response(None, "/chart%2Epng").status(), 404);
     }
 
     #[test]

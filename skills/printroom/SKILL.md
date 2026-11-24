@@ -61,7 +61,8 @@ A relative link to a different Markdown file opens that file in the app: `[the d
 
 - The app does not show raw HTML. Do not write `<span>`, `<br>`, `<details>`, or `<img>`.
 - A span can only have the classes in the table above. The app ignores other classes.
-- The app does not show images. An image from the web can send data about the reader to its server, so the app does not load it. Use a table or text.
+- The app shows an image only if its file is in the directory of the document, or below it: `![Chart](figures/chart.png)`. Use a relative path. The file types are PNG, JPEG, GIF, WebP, and SVG.
+- The app does not show an image that has a web address, an absolute path, or a path with `../`. Copy the file into the directory of the document.
 - Code blocks have no syntax color.
 - A backslash before `[` does not stop a span. Write `[x]` and `{.y}` apart if the text needs the two literally.
 

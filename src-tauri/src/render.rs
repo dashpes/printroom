@@ -12,6 +12,11 @@
 
 use comrak::nodes::{Attributes, NodeValue};
 use comrak::{Arena, Node, Options, format_html, parse_document};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+
+/// The scheme of the addresses that `show_local_images` writes. lib.rs has
+/// the handler for this scheme, which reads the image file.
+pub const IMAGE_SCHEME: &str = "docimage";
 
 /// Convert Markdown source to an HTML fragment.
 pub fn render(markdown: &str) -> String {
@@ -35,6 +40,7 @@ fn render_with(markdown: &str, options: Options) -> String {
 
     style_nodes_with_attributes(&arena, root);
     style_bracketed_spans(&arena, root);
+    show_local_images(root);
 
     let mut html = String::new();
     format_html(root, &options, &mut html).expect("a write to a String cannot fail");
@@ -241,6 +247,31 @@ fn is_color(value: &str) -> bool {
     }
 }
 
+/// Send each image that has a relative path to the image handler.
+///
+/// The page of the app is not in the directory of the document, so the
+/// webview cannot find a relative path. The new address has the full path
+/// as one encoded segment. Without the encoding, the webview removes each
+/// `../` before the handler sees it, and a different file can then show.
+///
+/// An image with a web address or an absolute path does not change. The
+/// content security policy of the window then stops it.
+fn show_local_images(root: Node) {
+    for node in root.descendants() {
+        if let NodeValue::Image(image) = &mut node.data_mut().value {
+            if is_relative_path(&image.url) {
+                let path = utf8_percent_encode(&image.url, NON_ALPHANUMERIC);
+                image.url = format!("{IMAGE_SCHEME}://localhost/{path}");
+            }
+        }
+    }
+}
+
+/// A colon is the mark of a scheme, such as `https:` or `file:`.
+fn is_relative_path(url: &str) -> bool {
+    !url.is_empty() && !url.starts_with('/') && !url.contains(':')
+}
+
 fn raw<'a>(arena: &'a Arena<'a>, html: String) -> Node<'a> {
     arena.alloc(NodeValue::Raw(html).into())
 }
@@ -380,6 +411,21 @@ mod tests {
         assert!(!html.contains("<span"), "{html}");
         let html = render("[x]{color=url(evil) .green}");
         assert_eq!(html, "<p><span class=\"green\">x</span></p>\n");
+    }
+
+    #[test]
+    fn local_image_goes_to_the_image_handler() {
+        let html = render("![Chart](images/chart%201.png)\n\n![Up](<../up.png>)");
+        assert!(html.contains(r#"src="docimage://localhost/images%2Fchart%25201%2Epng""#), "{html}");
+        assert!(html.contains(r#"src="docimage://localhost/%2E%2E%2Fup%2Epng""#), "{html}");
+    }
+
+    #[test]
+    fn other_image_addresses_do_not_change() {
+        for url in ["https://example.com/a.png", "/etc/a.png", "file:///etc/a.png", "//example.com/a.png"] {
+            let html = render(&format!("![a]({url})"));
+            assert!(!html.contains(super::IMAGE_SCHEME), "{html}");
+        }
     }
 
     #[test]

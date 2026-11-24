@@ -57,9 +57,11 @@ The app follows the light or dark appearance of the system.
 Printroom is for files that a different person or an AI agent wrote. A document cannot run a script or change the app.
 
 - Raw HTML in a document is not shown.
-- Images are not shown. An image from the web sends a request to its server when the file opens, and the request can carry data.
+- An image shows only if its file is in the directory of the document, or below it: `![Chart](figures/chart.png)`. The file types are PNG, JPEG, GIF, WebP, and SVG.
+- An image from the web is not shown. It sends a request to its server when the file opens, and the request can carry data.
+- An image from a different directory is not shown. A PDF of the document can go to other persons, and it must not carry a file that the reader did not select.
 - A link opens a Markdown file or a web page in the browser. It does not open other files.
-- The Word export does not read other files and does not use the network.
+- The Word export does not read other files and does not use the network. Thus a Word file has no images.
 
 ## Skill for AI agents
 
