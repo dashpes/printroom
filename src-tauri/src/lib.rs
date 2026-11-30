@@ -239,9 +239,12 @@ fn stay_in_app<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
 }
 
 /// The app has the address `tauri://localhost` on macOS and Linux, and
-/// `http://tauri.localhost` on Windows.
+/// `http://tauri.localhost` on Windows. The check compares the scheme, the
+/// host, and the port. A check of the host only also lets in a local web
+/// server, such as `http://tauri.localhost:3000`.
 fn is_app_url(url: &tauri::Url) -> bool {
-    url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
+    let origin = (url.scheme(), url.host_str(), url.port());
+    origin == ("tauri", Some("localhost"), None) || origin == ("http", Some("tauri.localhost"), None)
 }
 
 /// Set the file that the app must show, and tell the front end.
@@ -397,5 +400,9 @@ mod tests {
         assert!(!allowed("https://example.com/"));
         assert!(!allowed("http://localhost.example.com/"));
         assert!(!allowed("file:///etc/passwd"));
+        assert!(!allowed("http://tauri.localhost:3000/"));
+        assert!(!allowed("https://tauri.localhost/"));
+        assert!(!allowed("tauri://example.com/"));
+        assert!(!allowed("docimage://localhost/chart%2Esvg"));
     }
 }
