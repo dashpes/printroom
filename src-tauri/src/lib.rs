@@ -160,11 +160,23 @@ fn image_type(path: &Path) -> Option<&'static str> {
     }
 }
 
+/// The content security policy for an image file. An SVG can carry its
+/// own styles, but no script, no request, and no form.
+const IMAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
 /// Answer a request of the webview for an image of the current document.
+///
+/// Tauri gives a page from a custom scheme the same access to the commands
+/// as the page of the app. The app shows these files only in `<img>`, where
+/// an SVG cannot run a script. The headers keep it so if a later change
+/// loads such a file as a page: the policy permits no script and no
+/// requests, and the browser must not guess a different type.
 fn image_response(document: Option<PathBuf>, address_path: &str) -> tauri::http::Response<Vec<u8>> {
     let image = document.and_then(|document| image_file(&document, address_path));
     let content = image.and_then(|image| Some((image_type(&image)?, std::fs::read(&image).ok()?)));
-    let response = tauri::http::Response::builder();
+    let response = tauri::http::Response::builder()
+        .header("Content-Security-Policy", IMAGE_POLICY)
+        .header("X-Content-Type-Options", "nosniff");
     let response = match content {
         Some((image_type, bytes)) => response.header("Content-Type", image_type).body(bytes),
         None => response.status(404).body(Vec::new()),
@@ -387,6 +399,8 @@ mod tests {
         assert_eq!(found.status(), 200);
         assert_eq!(found.headers()["Content-Type"], "image/png");
         assert_eq!(found.body(), b"image");
+        assert_eq!(found.headers()["Content-Security-Policy"], IMAGE_POLICY);
+        assert_eq!(found.headers()["X-Content-Type-Options"], "nosniff");
 
         assert_eq!(image_response(Some(document), "/absent%2Epng").status(), 404);
         assert_eq!(image_response(None, "/chart%2Epng").status(), 404);
