@@ -127,21 +127,7 @@ After this procedure, `open file.md` shows the file in Printroom.
 
 ## Make a release
 
-`scripts/release.sh` builds the universal app and signs it. Then the script sends the app to Apple for notarization and attaches the notarization ticket to the app. Last, the script writes the zip file and shows its SHA-256 checksum.
-
-The script needs these items in the login keychain:
-
-- A "Developer ID Application" certificate and its private key. Make the certificate on developer.apple.com, in Certificates, Identifiers & Profiles.
-- A notarytool profile with the name `notary`. Make the profile one time with `xcrun notarytool store-credentials notary --apple-id <Apple ID> --team-id <team ID>`. The command asks for an app-specific password from account.apple.com.
-
-To make a release:
-
-1. Set the new version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`.
-2. Run `npm install` and `cargo check` in `src-tauri` to update the lock files.
-3. Run `scripts/release.sh`. The script stops if Apple does not accept the app.
-4. Commit the version change and push it.
-5. Run `gh release create v<version> src-tauri/target/Printroom-<version>-universal.zip --title "Printroom <version>"`.
-6. Update the cask in the `dashpes/homebrew-tap` repository. The README of that repository gives the procedure.
+`docs/release.md` gives the procedure. The procedure needs the Developer ID certificate of the owner.
 
 ## License
 

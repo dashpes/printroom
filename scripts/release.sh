@@ -4,15 +4,28 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
-identity=$(security find-identity -v -p codesigning |
-  awk -F'"' '/Developer ID Application/ { print $2; exit }')
-if [ -z "$identity" ]; then
-  echo "The keychain has no Developer ID Application certificate." >&2
+# The release must be the committed source. A change that is not in a
+# commit would ship with a signature, and the tag would not match the app.
+if [ -n "$(git status --porcelain)" ]; then
+  echo "The working tree has changes. Commit them first." >&2
   exit 1
 fi
 
+# The team ID selects the certificate. A keychain can hold the
+# certificates of more than one team.
+team=2SGBXBM6J8
+version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+identity=$(security find-identity -v -p codesigning |
+  awk -F'"' -v team="($team)" '/Developer ID Application/ && index($2, team) { print $2; exit }')
+if [ -z "$identity" ]; then
+  echo "The keychain has no Developer ID Application certificate for team $team." >&2
+  exit 1
+fi
+
+# The binary keeps the source paths of the crates for panic messages.
+# The remap writes ~ in place of the home directory.
 APPLE_SIGNING_IDENTITY="$identity" \
+RUSTFLAGS="--remap-path-prefix=$HOME=~" \
   npm run tauri build -- --target universal-apple-darwin --bundles app
 
 app=src-tauri/target/universal-apple-darwin/release/bundle/macos/Printroom.app
