@@ -81,17 +81,15 @@ Printroom has a Developer ID signature, and Apple notarizes each release. Thus m
 
 Each release has one file, `Printroom-<version>-universal.zip`. The app in the file runs on Macs with Apple silicon and on Macs with Intel processors.
 
-The repository is private. A GitHub account must have access to the repository to get a release.
+To install with Homebrew, run this command:
 
-To install with Homebrew:
-
-1. Add the tap: `brew tap dashpes/tap git@github.com:dashpes/homebrew-tap.git`.
-2. Set a GitHub token in the shell: `export HOMEBREW_GITHUB_API_TOKEN=$(gh auth token)`.
-3. Run `brew install --cask printroom`.
+```sh
+brew install --cask dashpes/tap/printroom
+```
 
 To install from the release page:
 
-1. Download `Printroom-<version>-universal.zip` from the latest release on the **Releases** page of the repository.
+1. Download `Printroom-<version>-universal.zip` from the [latest release](https://github.com/dashpes/printroom/releases/latest).
 2. Open the zip file.
 3. Move `Printroom.app` to `/Applications`.
 
