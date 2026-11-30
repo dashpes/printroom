@@ -75,6 +75,26 @@ cp -r skills/printroom ~/.claude/skills/
 
 `docs/example-report.md` is a report that follows the rules of the skill.
 
+## Install the app
+
+Printroom has a Developer ID signature, and Apple notarizes each release. Thus macOS opens the app without a security warning.
+
+Each release has one file, `Printroom-<version>-universal.zip`. The app in the file runs on Macs with Apple silicon and on Macs with Intel processors.
+
+The repository is private. A GitHub account must have access to the repository to get a release.
+
+To install with Homebrew:
+
+1. Add the tap: `brew tap dashpes/tap git@github.com:dashpes/homebrew-tap.git`.
+2. Set a GitHub token in the shell: `export HOMEBREW_GITHUB_API_TOKEN=$(gh auth token)`.
+3. Run `brew install --cask printroom`.
+
+To install from the release page:
+
+1. Download `Printroom-<version>-universal.zip` from the latest release on the **Releases** page of the repository.
+2. Open the zip file.
+3. Move `Printroom.app` to `/Applications`.
+
 ## Build the app
 
 1. Install Rust, Node.js, and the Xcode command line tools.
@@ -104,6 +124,24 @@ After this procedure, `open file.md` shows the file in Printroom.
 
 1. Run `cargo test` in the `src-tauri` directory.
 2. Run `npm test` in the top directory.
+
+## Make a release
+
+`scripts/release.sh` builds the universal app and signs it. Then the script sends the app to Apple for notarization and attaches the notarization ticket to the app. Last, the script writes the zip file and shows its SHA-256 checksum.
+
+The script needs these items in the login keychain:
+
+- A "Developer ID Application" certificate and its private key. Make the certificate on developer.apple.com, in Certificates, Identifiers & Profiles.
+- A notarytool profile with the name `notary`. Make the profile one time with `xcrun notarytool store-credentials notary --apple-id <Apple ID> --team-id <team ID>`. The command asks for an app-specific password from account.apple.com.
+
+To make a release:
+
+1. Set the new version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`.
+2. Run `npm install` and `cargo check` in `src-tauri` to update the lock files.
+3. Run `scripts/release.sh`. The script stops if Apple does not accept the app.
+4. Commit the version change and push it.
+5. Run `gh release create v<version> src-tauri/target/Printroom-<version>-universal.zip --title "Printroom <version>"`.
+6. Update the cask in the `dashpes/homebrew-tap` repository. The README of that repository gives the procedure.
 
 ## License
 
