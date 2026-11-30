@@ -134,3 +134,5 @@ After this procedure, `open file.md` shows the file in Printroom.
 Printroom has the MIT License. See `LICENSE`.
 
 The Word export starts pandoc as a different program. pandoc has its own license, the GPL, and is not a part of Printroom.
+
+`src-tauri/src/reference.docx` gives the styles of the Word export. `src-tauri/make_reference_docx.py` makes it from the default reference document of pandoc, and changes the styles.
